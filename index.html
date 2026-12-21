@@ -362,6 +362,7 @@ select.fc{appearance:none;-webkit-appearance:none;background-image:url("data:ima
   <button class="ni" data-page="technicians" onclick="showPage('technicians')" id="navTech"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Technicians</button>
   <button class="ni" data-page="users" onclick="showPage('users')" id="navUsers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>User Management</button>
   <button class="ni" data-page="pm-planner" onclick="showPage('pm-planner')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></svg>PM Planner</button>
+  <button class="ni" data-page="inventory" onclick="showPage('inventory')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Warehouse Inventory</button>
   <button class="ni" data-page="parts" onclick="showPage('parts')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 110-4h.09A1.65 1.65 0 004.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V2a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H22a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Parts &amp; Trends</button>
   <button class="ni" data-page="po-import" onclick="showPage('po-import')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>PO Import</button>
   <button class="ni" data-page="outlook" onclick="showPage('outlook')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Outlook Sync</button>
@@ -402,6 +403,7 @@ select.fc{appearance:none;-webkit-appearance:none;background-image:url("data:ima
 <div class="ct pg" id="page-users"><div id="usersContent"></div></div>
 <div class="ct pg" id="page-pm-planner"><div id="pmPlannerContent"></div></div>
 <div class="ct pg" id="page-parts"><div id="partsContent"></div></div>
+<div class="ct pg" id="page-inventory"><div id="inventoryContent"></div></div>
 <div class="ct pg" id="page-po-import"><div id="poImportContent"></div></div>
 <div class="ct pg" id="page-outlook"><div id="outlookContent"></div></div>
 <div class="ct pg" id="page-data-mgmt"><div id="dataMgmtContent"></div></div>
@@ -462,7 +464,11 @@ function initFB(){
         // Always ensure users exist (Firebase data may not have them)
         if(!DB.users||!DB.users.length){DB.users=DEF_USERS;DB.nU=4;}
         if(!Array.isArray(DB.parts))DB.parts=[];
-        if(!Array.isArray(DB.partsStock))DB.partsStock=[];
+        DB.partsStock=_arr(DB.partsStock);
+        if(!Array.isArray(DB.warehouses))DB.warehouses=[];
+        if(!Array.isArray(DB.suppliers))DB.suppliers=[];
+        if(!Array.isArray(DB.stocktakes))DB.stocktakes=[];
+        _stockBaseline();   // what the cloud has now — the merge sync compares against this
         if(!Array.isArray(DB.pos))DB.pos=[];
         if(!Array.isArray(DB.leaves))DB.leaves=[];
         _ensurePOIds();
@@ -472,7 +478,7 @@ function initFB(){
         if(DB.companies&&typeof DB.companies==='object'){
           Object.keys(DB.companies).forEach(k=>{if(CO[k])Object.assign(CO[k],DB.companies[k]);});
         }
-        try{localStorage.setItem('ocrm4',JSON.stringify(DB))}catch(e){}
+        _saveLocal();
         autoBackupSnapshot();
         setTimeout(()=>{try{primeRecentMedia();}catch(e){}},1500);   // cache recent media for offline
         notifyDiffFromCloud();
@@ -615,7 +621,10 @@ function loadDB(){
   if(!Array.isArray(DB.deletedCusts))DB.deletedCusts=[];
   if(!Array.isArray(DB.deletedMachines))DB.deletedMachines=[];
   if(!Array.isArray(DB.parts))DB.parts=[];
-  if(!Array.isArray(DB.partsStock))DB.partsStock=[];
+  DB.partsStock=_arr(DB.partsStock);
+  if(!Array.isArray(DB.warehouses))DB.warehouses=[];
+  if(!Array.isArray(DB.suppliers))DB.suppliers=[];
+  if(!Array.isArray(DB.stocktakes))DB.stocktakes=[];
   if(!Array.isArray(DB.pos))DB.pos=[];
   if(!Array.isArray(DB.leaves))DB.leaves=[];
   _ensurePOIds();
@@ -762,21 +771,149 @@ function loadDB(){
   saveDB();
 }
 
+// ===== PHONE STORAGE LIMIT (localStorage 'ocrm4') =====
+// Firebase holds the full database. 'ocrm4' is only this device's offline copy,
+// and mobile browsers cap localStorage at ~5 MB. So the local copy is TRIMMED:
+//  • only the newest N reports are kept (per-device setting, default 200),
+//  • inline photos/signatures (base64) are stripped from all but the newest few,
+//  • the whole copy must fit a size budget well under the browser cap,
+//  • if the browser still refuses (quota error), we retry smaller, then fall back
+//    to online-only for this device instead of crashing.
+// The in-memory DB is NEVER trimmed — once the first cloud snapshot arrives, DB is
+// the full cloud data. Cloud writes are already gated on _cloudSynced, and the
+// per-report upsert re-fills any stripped media from the cloud copy (see
+// _restoreStrippedFromCloud), so a trimmed local copy can never shrink cloud data.
+const _LS_KEY='ocrm4', _LS_META_KEY='ocrm4_trim';
+const _LS_BUDGET_CHARS=3000000;   // ~3 MB of text for 'ocrm4' — leaves room for other keys under the ~5 MB cap
+const _LS_KEEP_IMG_N=3;           // newest reports allowed to keep inline images locally (if they fit)
+let _LS_REPORTS_N=(()=>{const v=parseInt(localStorage.getItem('ocrm_ls_reports_n'),10);return (Number.isFinite(v)&&v>=10)?v:200;})();
+let _lsStatus=(()=>{try{return JSON.parse(localStorage.getItem(_LS_META_KEY)||'null');}catch(e){return null;}})();
+let _lsFailToastShown=false;
+// What the copy we start from (before cloud sync) was trimmed from — so the UI and
+// export guard still know "this is only part of the data" after a reload.
+const _lsLoadedMeta=_lsStatus;
+
+function _rptNewestFirst(a,b){
+  const d=(b.date||'').localeCompare(a.date||'');
+  return d!==0?d:((b.id||0)-(a.id||0));
+}
+// Copy of a report with inline (base64) media removed. Marks what was removed so
+// the cloud upsert can restore it, and so the UI can say "photo not on this phone".
+function _stripInlineMedia(r){
+  let n=0;const c=Object.assign({},r);
+  if(Array.isArray(r.photos)){
+    c.photos=r.photos.map((p,i)=>{
+      if(p&&p._lsStripped){n++;return p;}   // already stripped in an earlier save
+      if(p&&!p.url&&typeof p.dataUrl==='string'&&p.dataUrl){n++;const q=Object.assign({},p);delete q.dataUrl;q._lsStripped=1;q._lsI=i;return q;}
+      return p;
+    });
+  }
+  const sigs=[];
+  ['custSig','engSig'].forEach(k=>{if(_isDataUrl(r[k])){c[k]='';sigs.push(k);n++;}});
+  if(Array.isArray(r._lsStrippedSigs)){r._lsStrippedSigs.forEach(k=>{if(sigs.indexOf(k)<0){sigs.push(k);n++;}});}
+  if(sigs.length)c._lsStrippedSigs=sigs;
+  return {r:c,n};
+}
+// Write the trimmed offline copy. Returns the status object.
+function _saveLocal(){
+  let status;
+  try{
+    const all=(Array.isArray(DB.reports)?DB.reports:[]).filter(Boolean);
+    const rest=Object.assign({},DB);delete rest.reports;
+    let stockStripped=0;
+    if(Array.isArray(DB.partsStock))rest.partsStock=DB.partsStock.map(s=>{if(!s)return s;const x=_stripInlineMedia(s);stockStripped+=x.n;return x.r;});
+    const base=JSON.stringify(rest);                 // everything except reports
+    const sorted=all.slice().sort(_rptNewestFirst);
+    // Try progressively smaller copies until one fits the budget AND the browser accepts it.
+    const caps=[_LS_REPORTS_N,100,50,20,0].filter((v,i,a)=>v<=_LS_REPORTS_N&&a.indexOf(v)===i);
+    let lastErr=null;
+    for(const cap of caps){
+      for(const imgN of [_LS_KEEP_IMG_N,0]){
+        let used=base.length+16,stripped=0;const parts=[];
+        for(let i=0;i<sorted.length&&parts.length<cap;i++){
+          let r=sorted[i],s;
+          if(i>=imgN){const x=_stripInlineMedia(r);r=x.r;stripped+=x.n;}
+          s=JSON.stringify(r);
+          if(used+s.length+1>_LS_BUDGET_CHARS)break;  // keep a contiguous "newest X" window
+          parts.push(s);used+=s.length+1;
+        }
+        const payload='{"reports":['+parts.join(',')+']'+(base.length>2?','+base.slice(1):'}');
+        if(payload.length>_LS_BUDGET_CHARS)continue;  // non-report data alone is too big for this step
+        try{
+          localStorage.setItem(_LS_KEY,payload);
+          // Before the first cloud sync DB may itself be a trimmed copy — keep the real total.
+          const total=(!_cloudSynced&&_lsLoadedMeta&&_lsLoadedMeta.total>all.length)?_lsLoadedMeta.total:all.length;
+          status={ok:true,kept:parts.length,total,stripped:stripped+stockStripped,chars:payload.length,ts:Date.now()};
+          break;
+        }catch(e){lastErr=e;try{localStorage.removeItem(_LS_KEY);}catch(_){}}
+      }
+      if(status)break;
+    }
+    if(!status){
+      try{localStorage.removeItem(_LS_KEY);}catch(_){}
+      status={ok:false,kept:0,total:(!_cloudSynced&&_lsLoadedMeta&&_lsLoadedMeta.total>all.length)?_lsLoadedMeta.total:all.length,stripped:0,chars:0,ts:Date.now(),err:String(lastErr&&lastErr.name||'too large')};
+    }
+  }catch(e){
+    status={ok:false,kept:0,total:(DB.reports||[]).length,stripped:0,chars:0,ts:Date.now(),err:String(e&&e.name||e)};
+  }
+  _lsStatus=status;
+  try{localStorage.setItem(_LS_META_KEY,JSON.stringify(status));}catch(e){}
+  if(!status.ok&&!_lsFailToastShown){
+    _lsFailToastShown=true;
+    try{toast('Phone storage is full — this device will work online only. Your data is safe in the cloud.','error');}catch(e){}
+  }
+  return status;
+}
+// True while DB is still the (possibly trimmed) phone copy, before the first cloud sync.
+function _dbIsLocalTrimmed(){const m=_lsLoadedMeta;return !_cloudSynced&&!!(m&&m.ok&&(m.kept<m.total||m.stripped>0));}
+// Inside the cloud transaction: if this report came from the trimmed phone copy,
+// put back any media we stripped locally, using the cloud's version of the report.
+function _restoreStrippedFromCloud(rpt,cloudRpt){
+  const out=Object.assign({},rpt);
+  if(Array.isArray(out.photos)){
+    const cps=cloudRpt&&Array.isArray(cloudRpt.photos)?cloudRpt.photos:[];
+    const same=(a,b)=>a&&b&&(a.timestamp||'')===(b.timestamp||'')&&(a.caption||'')===(b.caption||'')&&(b.dataUrl||b.url);
+    // Match by original position first, then by timestamp+caption (photos may have been removed/reordered).
+    out.photos=out.photos.map(p=>{
+      if(!p||!p._lsStripped)return p;
+      const cp=same(p,cps[p._lsI])?cps[p._lsI]:cps.find(x=>same(p,x));
+      return cp||null;     // no cloud copy to restore from → drop the empty placeholder
+    }).filter(Boolean);
+  }
+  if(Array.isArray(out._lsStrippedSigs)){
+    out._lsStrippedSigs.forEach(k=>{if(!out[k]&&cloudRpt&&cloudRpt[k])out[k]=cloudRpt[k];});
+    delete out._lsStrippedSigs;
+  }
+  return out;
+}
+function setLocalReportsN(){
+  const el=document.getElementById('lsReportsN');
+  let v=parseInt(el&&el.value,10);
+  if(!Number.isFinite(v)||v<10)v=10;
+  if(v>5000)v=5000;
+  _LS_REPORTS_N=v;if(el)el.value=v;
+  try{localStorage.setItem('ocrm_ls_reports_n',String(v));}catch(e){}
+  const st=_saveLocal();
+  try{renderPhoneStorage();}catch(e){}
+  toast(st.ok?`This phone now keeps the newest ${st.kept} of ${st.total} report(s) offline.`:'Phone storage full — online only.',st.ok?'success':'error');
+}
+
 // All top-level DB keys EXCEPT 'reports'. saveDB() pushes these via shallow
 // update() so a stale client can never clobber the cloud 'reports' list.
 // 'reports' is written ONLY through the atomic per-ID helpers below.
-const _NON_REPORT_KEYS=['custs','jobs','machines','agents','pos','parts','partsStock','techs','users','companies','deletedMachines','deletedCusts','leaves','nC','nJ','nM','nA','nPO','nPS','nT','nU','nP','nL'];
+const _NON_REPORT_KEYS=['custs','jobs','machines','agents','pos','parts','warehouses','suppliers','stocktakes','techs','users','companies','deletedMachines','deletedCusts','leaves','nC','nJ','nM','nA','nPO','nPS','nT','nU','nP','nL'];
 function _nonReportPayload(){
   const u={};
   _NON_REPORT_KEYS.forEach(k=>{if(DB[k]!==undefined)u[k]=DB[k];});
   return u;
 }
 function saveDB(){
-  try{localStorage.setItem('ocrm4',JSON.stringify(DB))}catch(e){}
+  _saveLocal();
   if(USE_FB&&fbDB&&_cloudSynced){
     // update() merges at the top level — leaves octoCRM_v4/reports & /nR untouched.
     // Gated on _cloudSynced so a not-yet-synced (seeded) device can't clobber cloud.
     fbDB.ref('octoCRM_v4').update(_nonReportPayload()).catch(()=>{});
+    _syncStockAtomic();   // partsStock: only this device's changes, merged by id
   }
 }
 
@@ -805,13 +942,14 @@ async function _upsertReportAtomic(rpt,_skipLocalSave){
   if(i>=0)DB.reports[i]=rpt;else DB.reports.push(rpt);
   // _skipLocalSave: bulk callers (importCSV/importJSON) already wrote
   // localStorage once via saveDB() — skip the per-report whole-DB stringify.
-  if(!_skipLocalSave){try{localStorage.setItem('ocrm4',JSON.stringify(DB))}catch(e){}}
+  if(!_skipLocalSave){_saveLocal();}
   if(USE_FB&&fbDB){
     try{
       await fbDB.ref('octoCRM_v4/reports').transaction(arr=>{
         if(!Array.isArray(arr))arr=[];
         const k=arr.findIndex(x=>x&&x.id===rpt.id);
-        if(k>=0)arr[k]=rpt;else arr.push(rpt);
+        const out=_restoreStrippedFromCloud(rpt,k>=0?arr[k]:null);
+        if(k>=0)arr[k]=out;else arr.push(out);
         return arr;
       });
     }catch(e){}
@@ -821,7 +959,7 @@ async function _upsertReportAtomic(rpt,_skipLocalSave){
 // from a stale client removes only that report, not everyone else's additions.
 async function _deleteReportAtomic(id){
   DB.reports=DB.reports.filter(r=>r&&r.id!==id);
-  try{localStorage.setItem('ocrm4',JSON.stringify(DB))}catch(e){}
+  _saveLocal();
   if(USE_FB&&fbDB){
     try{
       await fbDB.ref('octoCRM_v4/reports').transaction(arr=>{
@@ -834,9 +972,10 @@ async function _deleteReportAtomic(id){
 // Push side-effect collection changes (everything EXCEPT reports) WITHOUT
 // clobbering the cloud reports list. Uses shallow update().
 function _saveSideEffects(){
-  try{localStorage.setItem('ocrm4',JSON.stringify(DB))}catch(e){}
+  _saveLocal();
   if(USE_FB&&fbDB&&_cloudSynced){
     fbDB.ref('octoCRM_v4').update(_nonReportPayload()).catch(()=>{});
+    _syncStockAtomic();   // partsStock: only this device's changes, merged by id
   }
 }
 
@@ -1037,7 +1176,7 @@ function showPage(p){
   document.querySelectorAll('.ni').forEach(e=>e.classList.remove('active'));
   const pg=document.getElementById('page-'+p);if(pg)pg.classList.add('active');
   const nv=document.querySelector(`.ni[data-page="${p}"]`);if(nv)nv.classList.add('active');
-  const t={dashboard:'Dashboard',jobs:'Job Board',reports:'Service Reports','create-report':'Create Report',machines:'Machines',customers:'Customers',calendar:'Calendar',scan:'Scan Report',technicians:'Technicians',users:'User Management',outlook:'Outlook Sync','data-mgmt':'Data Import/Export',agents:'Agents / Companies',parts:'Parts & Breakdown Trends','po-import':'PO Import','pm-planner':'PM Planner'};
+  const t={inventory:'Warehouse Inventory',dashboard:'Dashboard',jobs:'Job Board',reports:'Service Reports','create-report':'Create Report',machines:'Machines',customers:'Customers',calendar:'Calendar',scan:'Scan Report',technicians:'Technicians',users:'User Management',outlook:'Outlook Sync','data-mgmt':'Data Import/Export',agents:'Agents / Companies',parts:'Parts & Breakdown Trends','po-import':'PO Import','pm-planner':'PM Planner'};
   document.getElementById('pageTitle').textContent=t[p]||p;
   closePnl();closeSidebar();
   document.querySelectorAll('.mob-tab').forEach(t=>t.classList.toggle('active',t.dataset.mp===p));
@@ -1056,6 +1195,7 @@ function showPage(p){
   else if(p==='data-mgmt')renderDataMgmt();
   else if(p==='agents')renderAgents();
   else if(p==='parts')renderParts();
+  else if(p==='inventory')renderInventory();
   else if(p==='po-import')renderPOImport();
   else if(p==='pm-planner')renderPMPlanner();
 }
@@ -1068,6 +1208,8 @@ function _isUserBusyEditing(){
   if(cr&&cr.classList.contains('active'))return true;
   const gm=document.getElementById('globalModal');
   if(gm&&gm.classList.contains('open'))return true;
+  if(document.activeElement&&document.activeElement.id==='invSrch')return true;
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#stList,#invTabBody .tw[style*="sticky"]'))return true;
   return false;
 }
 function refreshPage(){
@@ -1169,16 +1311,19 @@ function _memGaugeHTML(){
   const mb=(bytes/1048576).toFixed(2);
   const col=pct<60?'var(--ok)':pct<85?'var(--wn)':'var(--er)';
   const nRep=(DB.reports||[]).length;
-  const cloudNote=fbStorage?'photos & signatures in cloud':'photos & signatures inline';
+  const st=_lsStatus;
+  const cloudNote=!st?`${nRep} report${nRep===1?'':'s'}`:(st.ok?`${st.kept} of ${st.total} report${st.total===1?'':'s'} on this phone (newest)`:'online only — phone storage full');
+  const budgetPct=Math.round(_LS_BUDGET_CHARS/cap*100);
   return `<div class="tw" style="margin-bottom:16px">
     <div class="th"><h3>💾 Local Memory</h3><button class="btn btn-sm btn-s" onclick="showPage('data-mgmt')">Manage →</button></div>
     <div style="padding:14px 20px">
       <div style="height:14px;border-radius:8px;background:var(--bg2);overflow:hidden;border:1px solid var(--bdr)"><div style="height:100%;width:${pct}%;background:${col};transition:width .4s"></div></div>
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:var(--fs-sm);color:var(--t2)">
         <span style="color:${col};font-weight:700">${mb} MB / ${capMB} MB &nbsp;(${pct}%)</span>
-        <span>${nRep} report${nRep===1?'':'s'} · ${cloudNote}</span>
+        <span>${cloudNote}</span>
       </div>
-      ${pct>=85?'<div style="margin-top:8px;font-size:var(--fs-xs);color:var(--er)">⚠ Near the local limit — migrate media to cloud or archive old reports.</div>':''}
+      <div style="margin-top:6px;font-size:var(--fs-xs);color:var(--t3)">Auto-limited to ~${(_LS_BUDGET_CHARS/1048576).toFixed(1)} MB (${budgetPct}% of the cap) — older reports and inline photos stay in the cloud only. Full data is always in Firebase.</div>
+      ${st&&!st.ok?'<div style="margin-top:8px;font-size:var(--fs-xs);color:var(--er)">⚠ This browser refused to store an offline copy. The app keeps working online; data is safe in the cloud.</div>':''}
     </div></div>`;
 }
 
@@ -1204,7 +1349,7 @@ function renderDash(){
     overduePM.push({m,pm});
   });
   // Low stock
-  const lowStock=(DB.partsStock||[]).filter(s=>s.qty<=s.reorderAt);
+  const lowStock=(DB.partsStock||[]).filter(_invIsLow);
   document.getElementById('dashContent').innerHTML=`
     <div class="sg">
       <div class="sc" onclick="curRptF='all';_rptFilterSticky=true;showPage('reports')" style="cursor:pointer"><div class="si" style="background:var(--acs);color:var(--ac)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg></div><div class="sv">${DB.reports.length}</div><div class="sl">Total Reports</div></div>
@@ -1213,7 +1358,7 @@ function renderDash(){
       <div class="sc" onclick="curJF='Active';_jfSticky=true;showPage('jobs')" style="cursor:pointer"><div class="si" style="background:var(--wns);color:var(--wn)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></div><div class="sv">${aj.length}</div><div class="sl">Active Jobs</div></div>
       <div class="sc" onclick="curJF='Follow-Up';_jfSticky=true;showPage('jobs')" style="cursor:pointer"><div class="si" style="background:var(--wns);color:var(--wn)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div class="sv" style="color:var(--wn)">${followUpJobs.length}</div><div class="sl">To Follow-Up</div></div>
       <div class="sc" onclick="curMachCat='Defective';showPage('machines')" style="cursor:pointer"><div class="si" style="background:var(--ers);color:var(--er)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div><div class="sv" style="color:var(--er)">${defectiveMachines.length}</div><div class="sl">Defective Machines</div></div>
-      <div class="sc" onclick="showPage('parts')" style="cursor:pointer"><div class="si" style="background:var(--pus);color:var(--pu)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg></div><div class="sv" style="color:${lowStock.length?'var(--er)':'var(--pu)'}">${lowStock.length}</div><div class="sl">Low Stock</div></div>
+      <div class="sc" onclick="invTab='items';invKind='low';showPage('inventory')" style="cursor:pointer"><div class="si" style="background:var(--pus);color:var(--pu)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg></div><div class="sv" style="color:${lowStock.length?'var(--er)':'var(--pu)'}">${lowStock.length}</div><div class="sl">Low Stock</div></div>
     </div>
     ${_memGaugeHTML()}
     ${followUpJobs.length?`<div class="tw" style="margin-bottom:16px;border-left:4px solid var(--wn)"><div class="th"><h3 style="color:var(--wn)">📌 To Follow-Up</h3><button class="btn btn-sm btn-s" onclick="curJF='Follow-Up';_jfSticky=true;showPage('jobs')">View All →</button></div>
@@ -1222,7 +1367,7 @@ function renderDash(){
     ${overduePM.slice(0,5).map(({m,pm})=>`<div class="rpt-card" onclick="showPage('pm-schedule')" style="cursor:pointer"><div class="rpt-card-top"><span style="font-weight:700">${E(m.model)} — ${E(m.serial)}</span><span class="bd bd-er">${pm.statusLabel}</span></div><div class="rpt-card-row"><span class="rc-label">Customer</span><span class="rc-val">${E(m.customer||'')}</span></div><div class="rpt-card-row"><span class="rc-label">Was due</span><span class="rc-val">${E(pm.nextDue||'')}</span></div></div>`).join('')}</div>`:''}
     ${upcomingPM.length?`<div class="tw" style="margin-bottom:16px;border-left:4px solid var(--ac)"><div class="th"><h3 style="color:var(--ac)">📅 Upcoming PM (next 30 days)</h3><button class="btn btn-sm btn-s" onclick="showPage('pm-planner')">View All →</button></div>
     ${upcomingPM.slice(0,5).map(j=>{const dl=Math.round((new Date(j.date)-today)/86400000);return`<div class="rpt-card" onclick="showJobById(${j.id})" style="cursor:pointer"><div class="rpt-card-top"><span style="font-weight:700">${E(j.title)}</span><span class="bd ${dl<=7?'bd-er':'bd-ac'}">${dl<=0?'TODAY':'in '+dl+'d'}</span></div><div class="rpt-card-row"><span class="rc-label">Customer</span><span class="rc-val">${E(j.customer||'')}</span></div><div class="rpt-card-row"><span class="rc-label">Date</span><span class="rc-val">${E(j.date)}</span></div>${j.autoScheduled?'<div class="rpt-card-row"><span class="rc-label">Source</span><span class="rc-val"><span class="bd bd-pu">🤖 Auto-scheduled</span></span></div>':''}</div>`}).join('')}</div>`:''}
-    ${lowStock.length?`<div class="tw" style="margin-bottom:16px;border-left:4px solid var(--er)"><div class="th"><h3 style="color:var(--er)">⚠ Low Stock Parts</h3><button class="btn btn-sm btn-s" onclick="curPartsTab='stock';showPage('parts')">View All →</button></div>
+    ${lowStock.length?`<div class="tw" style="margin-bottom:16px;border-left:4px solid var(--er)"><div class="th"><h3 style="color:var(--er)">⚠ Low Stock</h3><button class="btn btn-sm btn-s" onclick="invTab='items';invKind='low';showPage('inventory')">View All →</button></div>
     ${lowStock.slice(0,5).map(s=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">${E(s.name)}</span><span class="bd bd-er">${s.qty} in stock</span></div><div class="rpt-card-row"><span class="rc-label">Reorder at</span><span class="rc-val">${s.reorderAt}</span></div></div>`).join('')}</div>`:''}
     ${outstandingRpts.length?`<div class="tw" style="margin-bottom:16px;border-left:4px solid var(--er)"><div class="th"><h3 style="color:var(--er)">⚠ Outstanding Reports</h3><button class="btn btn-sm btn-s" onclick="showPage('reports')">View All →</button></div>
     ${outstandingRpts.slice(0,5).map(r=>`<div class="rpt-card"><div class="rpt-card-top"><span class="rpt-card-jobno">${E(r.jobNo)}</span>${stBd(r.status)}</div><div class="rpt-card-row"><span class="rc-label">Customer</span><span class="rc-val">${E(r.customer)}</span></div><div class="rpt-card-row"><span class="rc-label">Machine</span><span class="rc-val">${E(r.model)} / ${E(r.serial)}</span></div><div class="rpt-card-row"><span class="rc-label">Date</span><span class="rc-val">${E(reportDatesText(r))}</span></div></div>`).join('')}</div>`:''}
@@ -1960,7 +2105,12 @@ function renderRptCards(reps){
   }).join('');
 }
 
-function delRpt(id){if(!confirm('Delete?'))return;_deleteReportAtomic(id);renderReports();toast('Deleted.','info');}
+function delRpt(id){
+  const r=(DB.reports||[]).find(x=>x&&x.id===id);
+  const used=(r&&Array.isArray(r.stockUsed))?r.stockUsed:[];
+  if(!confirm(used.length?`Delete this report?\n\n${used.length} stock item(s) used on it will be put back into inventory.`:'Delete?'))return;
+  if(used.length){_rsApply(r,[],used,'Returned (report deleted) · ');_saveSideEffects();}
+  _deleteReportAtomic(id);renderReports();toast('Deleted.','info');}
 function viewRptPhotos(id){const r=DB.reports.find(x=>x.id===id);if(!r?.photos?.length){toast('No photos.','info');return;}openLBx(r.photos,0);}
 
 function editReport(id){
@@ -2028,6 +2178,7 @@ function editReport(id){
     <div class="fr"><div class="fg"><label>Time Start</label><input class="fc" type="time" id="erTS" value="${E(r.timeStart||'')}"></div><div class="fg"><label>Time End</label><input class="fc" type="time" id="erTE" value="${E(r.timeEnd||'')}"></div></div>
     <div class="fg"><label>Issues / Remarks</label><textarea class="fc" id="erRm">${E(r.remarks||'')}</textarea></div>
     <div class="fg"><label>Recommendations</label><textarea class="fc" id="erRc">${E(r.recommendations||'')}</textarea></div>
+    ${_rsHTML('er')}
     <div class="fg"><label>Next Visit</label><input class="fc" type="date" id="erNV" value="${E(r.nextVisit||'')}"></div>
 
     <div style="background:var(--input);border:1px solid var(--bdr);border-radius:var(--rl);padding:14px;margin-top:12px">
@@ -2072,6 +2223,7 @@ function editReport(id){
 
   setTimeout(()=>{
     initSig('erSigC');initSig('erSigE');
+    _rsInit('er',r.stockUsed||[]);
     if(window._erCustSig)_paintSigCanvas('erSigC',sigSrc(window._erCustSig));
     if(window._erEngSig)_paintSigCanvas('erSigE',sigSrc(window._erEngSig));
     updErPhGrid();erRenderChecklists();
@@ -2272,7 +2424,12 @@ async function saveEditReport(){
   if(erDroppedExtraModels.length){
     if(!confirm(`Additional machine(s) "${erDroppedExtraModels.join('", "')}" have no serial number and will NOT be saved on this report or added to the registry.\n\nSave anyway?`))return;
   }
+  const _oldUsed=Array.isArray(DB.reports[i].stockUsed)?DB.reports[i].stockUsed:[];
+  let _newUsed=_rsCollect();
+  const _rsTmp={...DB.reports[i],serial:erPrimarySerial,model:erPrimaryModel,machines:erMachines};
+  {const su=_rsConfirm(_rsTmp,_newUsed,_oldUsed);if(!su)return;_newUsed=su;}
   DB.reports[i]={...DB.reports[i],
+    stockUsed:_newUsed,
     company:document.getElementById('erCo').value,
     jobNo:document.getElementById('erJN').value.trim(),
     date:(collectServiceDates('er')[0]||document.getElementById('erDt').value),
@@ -2302,10 +2459,12 @@ async function saveEditReport(){
     checklist:cls.length?JSON.parse(JSON.stringify(cls[0])):null,
     checklists:cls.length?JSON.parse(JSON.stringify(cls)):[]
   };
+  if(!DB.reports[i].serial&&_rsTmp.serial){DB.reports[i].serial=_rsTmp.serial;DB.reports[i].model=DB.reports[i].model||_rsTmp.model;}
   syncReportMachinesToRegistry(DB.reports[i]); // now authoritative for category (see helper)
   await uploadReportPhotos(DB.reports[i]);
   await uploadReportSignatures(DB.reports[i]);
   _upsertReportAtomic(DB.reports[i]);
+  _rsApply(DB.reports[i],_newUsed,_oldUsed,'Report edited · ');
   // Persist side-effects (new machines, bumped nM, customer backfills) to the
   // cloud. Without this, machines registered during an edit live only in memory
   // and vanish the next time a Firebase 'value' event overwrites DB.machines.
@@ -3115,6 +3274,7 @@ function renderCreateReport(){
       <div class="fg"><label>Issues / Remarks</label><textarea class="fc" id="crRm" placeholder="Describe work performed..."></textarea></div>
       <div class="fg"><label>Recommendations / Follow-up</label><textarea class="fc" id="crRc" placeholder="If filled in, job will move to Pending Follow-Up..."></textarea></div>
       <div class="fg"><label>Parts Replaced (one per line, format: <i>part name × qty</i>)</label><textarea class="fc" id="crParts" placeholder="e.g.&#10;Carriage flat cable × 1&#10;Heater element × 2" rows="3"></textarea></div>
+      ${_rsHTML('cr')}
       <div class="fr"><div class="fg"><label>Status</label><select class="fc" id="crSt"><option>Completed</option><option>Pending Follow-Up</option><option>In Progress</option><option>Requires Parts</option></select></div><div class="fg"><label>Next Visit</label><input class="fc" type="date" id="crNV"></div></div>
 
       <div style="background:var(--input);border:1px solid var(--bdr);border-radius:var(--rl);padding:20px;margin-top:16px">
@@ -3155,6 +3315,7 @@ function renderCreateReport(){
         <button class="btn btn-s" onclick="previewCR()">👁 Preview</button>
       </div>
     </div>`;
+  _rsInit('cr',[]);
   // Init sig pads
   setTimeout(()=>{
     initSig('sigC');initSig('sigE');
@@ -3484,7 +3645,8 @@ function clrSig(cid){const c=document.getElementById(cid);if(!c)return;const ctx
 
 // Resolve the best <img src> for a photo object. Prefers inline base64 (offline-new),
 // else the cloud URL routed through the offline blob cache (mediaUrl).
-function photoSrc(p){return (p&&(p.dataUrl||mediaUrl(p.url)))||'';}
+const _LS_STRIPPED_IMG='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150"><rect width="200" height="150" fill="#eef2f7"/><text x="100" y="70" font-family="sans-serif" font-size="13" fill="#64748b" text-anchor="middle">Photo is in the cloud</text><text x="100" y="90" font-family="sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">loads when online</text></svg>');
+function photoSrc(p){if(p&&p._lsStripped&&!p.dataUrl&&!p.url)return _LS_STRIPPED_IMG;return (p&&(p.dataUrl||mediaUrl(p.url)))||'';}
 // Same for a signature value (base64 or cloud URL).
 function sigSrc(v){return !v?'':(_isDataUrl(v)?v:mediaUrl(v));}
 
@@ -3565,6 +3727,11 @@ async function uploadReportSignatures(rpt){
 // for offline use. Per-device setting (localStorage), changeable in Data Import/Export.
 let _MEDIA_RECENT_N=(()=>{const v=parseInt(localStorage.getItem('ocrm_media_recent_n'),10);return (Number.isFinite(v)&&v>=0)?v:20;})();
 const _MEDIA_PREFIX='media:';
+// Byte cap for the offline media cache, on top of the N-reports window. Newest
+// reports' media are cached first; anything past the cap stays cloud-only.
+const _MEDIA_MAX_BYTES=100*1048576;   // 100 MB
+let _mediaCapFactor=1;                // drops to 0.5 / 0 when the phone is low on space
+let _mediaSizes={};      // cloudUrl -> blob size (bytes)
 let _mediaBlobUrls={};   // cloudUrl -> local blob: objectURL
 let _lastPrime=0;
 
@@ -3600,8 +3767,9 @@ async function _cacheMediaUrl(u){
       const r=await fetch(u,{mode:'cors'});
       if(!r.ok)return false;
       blob=await r.blob();
-      try{await _idbPut(_MEDIA_PREFIX+u,blob);}catch(e){}
+      try{await _idbPut(_MEDIA_PREFIX+u,blob);}catch(e){return false;}   // quota hit → stay cloud-only
     }
+    _mediaSizes[u]=blob.size||0;
     _mediaBlobUrls[u]=URL.createObjectURL(blob);
     return true;
   }catch(e){return false;}
@@ -3614,7 +3782,7 @@ async function loadCachedMediaFromIDB(){
     const keys=await _mediaKeys();
     for(const k of keys){
       const blob=await _idbGet(k);
-      if(blob)_mediaBlobUrls[k.slice(_MEDIA_PREFIX.length)]=URL.createObjectURL(blob);
+      if(blob){const u=k.slice(_MEDIA_PREFIX.length);_mediaSizes[u]=blob.size||0;_mediaBlobUrls[u]=URL.createObjectURL(blob);}
     }
     if(keys.length&&CUR_USER){try{refreshPage();}catch(e){}}
   }catch(e){}
@@ -3626,8 +3794,17 @@ async function primeRecentMedia(force){
   const now=Date.now();
   if(!force&&now-_lastPrime<30000)return;
   _lastPrime=now;
-  const want=_recentMediaUrls();
-  if(navigator.onLine){for(const u of want)await _cacheMediaUrl(u);}
+  const wanted=_recentMediaUrls();   // newest report first
+  const capBytes=_MEDIA_MAX_BYTES*_mediaCapFactor;
+  const want=new Set();let bytes=0;
+  for(const u of wanted){
+    if(capBytes<=0)break;
+    if(!_mediaBlobUrls[u]&&navigator.onLine)await _cacheMediaUrl(u);
+    if(!_mediaBlobUrls[u])continue;
+    const sz=_mediaSizes[u]||0;
+    if(bytes+sz>capBytes)break;      // over the byte cap → this and older media stay cloud-only
+    bytes+=sz;want.add(u);
+  }
   // Evict in-memory + IDB entries no longer in the recent window.
   for(const u of Object.keys(_mediaBlobUrls)){
     if(!want.has(u)){try{URL.revokeObjectURL(_mediaBlobUrls[u]);}catch(e){}delete _mediaBlobUrls[u];_idbDel(_MEDIA_PREFIX+u);}
@@ -3642,6 +3819,7 @@ function setMediaRecentN(){
   if(!Number.isFinite(v)||v<0)v=0;
   if(v>500)v=500;
   _MEDIA_RECENT_N=v;
+  // (also capped at _MEDIA_MAX_BYTES of media regardless of N)
   if(el)el.value=v;
   try{localStorage.setItem('ocrm_media_recent_n',String(v));}catch(e){}
   primeRecentMedia(true);          // re-cache / evict to the new window
@@ -3740,6 +3918,7 @@ function getCRData(){
     signed:!!(sc?._drawn),
     photos:crPhotos.slice(),
     partsText:document.getElementById('crParts')?.value.trim()||'',
+    stockUsed:_rsCollect(),
     checklist:(document.getElementById('crTy')?.value==='Preventive Maintenance'&&crChecklists&&crChecklists.length)?JSON.parse(JSON.stringify(crChecklists[0])):null,
     checklists:(document.getElementById('crTy')?.value==='Preventive Maintenance'&&crChecklists&&crChecklists.length)?JSON.parse(JSON.stringify(crChecklists)):[]
   };
@@ -3788,6 +3967,7 @@ async function saveCR(){
     if(!confirm(`Additional machine(s) "${d.droppedExtraModels.join('", "')}" have no serial number and will NOT be saved on this report or added to the registry.\n\nSave the report anyway?`))return;
   }
   delete d.droppedExtraModels; // transient warning-only field — don't persist it
+  {const su=_rsConfirm(d,d.stockUsed||[],null);if(!su)return;d.stockUsed=su;}
   _setCRSaving(true);
   try{
   // 1. Atomically claim a unique report id from cloud (prevents duplicate SR numbers)
@@ -3816,6 +3996,7 @@ async function saveCR(){
   linkReportToJob(d);
   savePartsFromCR();
   syncReportMachinesToRegistry(d);
+  if(d.stockUsed&&d.stockUsed.length)_rsApply(d,d.stockUsed,null);
   // 5. Push side effects via shallow update (does NOT clobber 'reports')
   _saveSideEffects();
   toast('Report saved!','success');
@@ -3855,6 +4036,7 @@ async function saveAndEmailCR(){
     if(!confirm(`Additional machine(s) "${d.droppedExtraModels.join('", "')}" have no serial number and will NOT be saved on this report or added to the registry.\n\nSave the report anyway?`))return;
   }
   delete d.droppedExtraModels; // transient warning-only field — don't persist it
+  {const su=_rsConfirm(d,d.stockUsed||[],null);if(!su)return;d.stockUsed=su;}
   _setCRSaving(true);
   try{
   // Save report — atomic claim + atomic upsert (multi-user safe, no clobber).
@@ -3871,6 +4053,7 @@ async function saveAndEmailCR(){
   await uploadReportPhotos(d);
   await uploadReportSignatures(d);
   await _upsertReportAtomic(d);
+  if(d.stockUsed&&d.stockUsed.length)_rsApply(d,d.stockUsed,null);
   _saveSideEffects();toast('Report saved!','success');window._linkedJobId=null;
   // Generate PDF and email
   const result=await generateReportPDF(d,false);
@@ -3953,7 +4136,7 @@ function renderMachines(){
   const defCount=ms.filter(m=>(m.issues||[]).length>0).length;
   const filtered=curMachCat==='all'?ms:curMachCat==='Defective'?ms.filter(m=>(m.issues||[]).length>0):ms.filter(m=>(m.category||'Uncategorized')===curMachCat);
   const cs=getAllCusts();
-  document.getElementById('machinesContent').innerHTML=`<div class="tw"><div class="th"><h3>Machine Registry (${ms.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="sx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input placeholder="Search..." id="mSrch" oninput="filterMachines()"></div>${canEdit()?`<button class="btn btn-sm btn-s" onclick="scanRegisterMachines()">🔎 Scan Reports</button><button class="btn btn-sm ${bulkMode?'btn-p':'btn-s'}" onclick="toggleBulkMode()">${bulkMode?'✓ Done':'☰ Bulk Edit'}</button><button class="btn btn-sm btn-s" onclick="showDuplicateCheck()">🔍</button><button class="btn btn-sm btn-s" onclick="openManualMerge('machines')">⇄ Merge</button><button class="btn btn-p btn-sm" onclick="openMachineModal()">+ Add</button>`:''}</div></div>
+  document.getElementById('machinesContent').innerHTML=`<div class="tw"><div class="th"><h3>Machine Registry (${ms.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="sx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input placeholder="Search..." id="mSrch" oninput="filterMachines()"></div>${canEdit()?`<button class="btn btn-sm btn-s" onclick="openModelNames()">🏷 Model names</button><button class="btn btn-sm btn-s" onclick="scanRegisterMachines()">🔎 Scan Reports</button><button class="btn btn-sm ${bulkMode?'btn-p':'btn-s'}" onclick="toggleBulkMode()">${bulkMode?'✓ Done':'☰ Bulk Edit'}</button><button class="btn btn-sm btn-s" onclick="showDuplicateCheck()">🔍</button><button class="btn btn-sm btn-s" onclick="openManualMerge('machines')">⇄ Merge</button><button class="btn btn-p btn-sm" onclick="openMachineModal()">+ Add</button>`:''}</div></div>
   ${bulkMode?`<div style="padding:12px 20px;border-bottom:1px solid var(--bdr);background:var(--acs)">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
       <strong><span id="bulkCount">${bulkSel.size}</span> selected</strong>
@@ -3977,7 +4160,7 @@ function renderMachines(){
   </div>
   <div id="mList">${mCards(filtered)}</div></div>`;
 }
-function filterMachines(){const s=(document.getElementById('mSrch')?.value||'').toLowerCase();const ms=getAllMachinesDB().filter(m=>(curMachCat==='all'||curMachCat==='Defective'?(curMachCat==='Defective'?(m.issues||[]).length>0:true):(m.category||'Uncategorized')===curMachCat)&&(m.serial+m.model+m.customer+(m.location||'')+(m.category||'')).toLowerCase().includes(s));document.getElementById('mList').innerHTML=mCards(ms);}
+function filterMachines(){const s=(document.getElementById('mSrch')?.value||'').toLowerCase();const ms=getAllMachinesDB().filter(m=>(curMachCat==='all'||curMachCat==='Defective'?(curMachCat==='Defective'?(m.issues||[]).length>0:true):(m.category||'Uncategorized')===curMachCat)&&(m.serial+m.model+m.customer+(m.location||'')+(m.category||'')+_swList(m.swOpts).join(' ')).toLowerCase().includes(s));document.getElementById('mList').innerHTML=mCards(ms);}
 function mCards(ms){
   if(!ms.length)return'<div class="es"><p>No machines found.</p></div>';
   return ms.map(m=>{
@@ -3985,7 +4168,7 @@ function mCards(ms){
     const _mk=mKeyOf(m.serial,m.model);
     return`<div class="rpt-card"${bulkMode&&bulkSel.has(_mk)?' style="box-shadow:inset 0 0 0 2px var(--ac)"':''}>
     ${bulkMode?`<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer"><input type="checkbox" ${bulkSel.has(_mk)?'checked':''} onchange="toggleBulk('${jsq(m.serial)}','${jsq(m.model)}')"> Select</label>`:''}
-    <div class="rpt-card-top"><span style="font-weight:700;font-size:var(--fs)">${E(m.serial)}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${m.category?`<span class="bd bd-pu" style="font-size:10px">${E(m.category)}</span>`:''}<span class="bd ${(m.issues||[]).length?'bd-wn':'bd-ok'}">${(m.issues||[]).length?'Issues':'OK'}</span></div></div>
+    <div class="rpt-card-top"><span style="font-weight:700;font-size:var(--fs)">${E(m.serial)}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${m.category?`<span class="bd bd-pu" style="font-size:10px">${E(m.category)}</span>`:''}${_swChips(m.swOpts)}<span class="bd ${(m.issues||[]).length?'bd-wn':'bd-ok'}">${(m.issues||[]).length?'Issues':'OK'}</span></div></div>
     <div class="rpt-card-row"><span class="rc-label">Model</span><span class="rc-val">${E(m.model)}</span></div>
     <div class="rpt-card-row"><span class="rc-label">Customer</span><span class="rc-val">${custExists?`<button class="btn btn-sm btn-s" style="padding:2px 10px;min-height:28px;font-size:12px" onclick="viewMachineCust('${E(m.customer)}')">${E(m.customer)} →</button>`:`${E(m.customer)}`}</span></div>
     <div class="rpt-card-row"><span class="rc-label">Location</span><span class="rc-val" style="max-width:60%">${E(m.location||'')}</span></div>
@@ -4059,6 +4242,7 @@ function openMachineModal(data){
     </select>
     <input class="fc" id="mCatCustom" placeholder="Type new category..." style="display:none;margin-top:6px">
     </div>
+    ${_swHTML('m',d.swOpts,_isSW(d.category))}
     <div class="fr"><div class="fg"><label>Serial Number</label><input class="fc" id="mSr" value="${E(d.serial||'')}" ${d.serial?'readonly style="background:var(--bdr)"':''}></div><div class="fg"><label>Model</label><input class="fc" id="mMd" value="${E(d.model||'')}"></div></div>
     <div class="fg"><label>Customer</label><select class="fc" id="mCu" onchange="onMachineCustChange()"><option value="">— Select —</option>${cs.map(c=>`<option${c.name===d.customer?' selected':''}>${E(c.name)}</option>`).join('')}</select></div>
     <div class="fg"><label>Location / Address</label><input class="fc" id="mLo" value="${E(d.location||'')}"></div>
@@ -4069,7 +4253,7 @@ function openMachineModal(data){
     ${d.serial?(()=>{const lp=_lastPMDate(d.serial);const ls=_lastServiceDate(d.serial);return `<div style="font-size:11px;color:var(--t3);margin:-4px 0 4px">From reports — Last PM: <b>${lp?E(fmtDMY(lp)):'none'}</b> · Last Service: <b>${ls?E(fmtDMY(ls)):'none'}</b>${lp?' (a PM report exists, so the manual date above is ignored)':''}</div>`;})():''}
   `,`<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveMachine()">Save</button>`);
   // Category custom toggle
-  setTimeout(()=>{const cs=document.getElementById('mCat');if(!cs)return;cs.onchange=function(){const ci=document.getElementById('mCatCustom');if(!ci)return;if(this.value==='__other__'){ci.style.display='';ci.focus();}else{ci.style.display='none';}};},50);
+  setTimeout(()=>{const cs=document.getElementById('mCat');if(!cs)return;cs.onchange=function(){_swToggle('m',this.value);const ci=document.getElementById('mCatCustom');if(!ci)return;if(this.value==='__other__'){ci.style.display='';ci.focus();}else{ci.style.display='none';}};const cc=document.getElementById('mCatCustom');if(cc)cc.oninput=function(){_swToggle('m',this.value);};},50);
 }
 
 // Auto-fill the machine's Location/Address from the selected customer (only if empty).
@@ -4225,7 +4409,8 @@ function saveMachine(){
     serviceContract:document.getElementById('mSC').value.trim(),
     maintFrequency:document.getElementById('mMF').value.trim(),
     lastPMManual:document.getElementById('mLastPM')?.value||'',
-    category:category
+    category:category,
+    swOpts:_isSW(category)?_swRead('m'):null
   };
   if(!d.serial){toast('Serial number required.','error');return;}
   if(!d.model){toast('Model required.','error');return;}
@@ -5330,7 +5515,7 @@ function renderCommonParts(){
 function quickAddStock(name){
   const existing=DB.partsStock.find(s=>s.name.toLowerCase()===name.toLowerCase());
   if(existing){toast('Already in stock list.','info');return;}
-  DB.partsStock.push({id:DB.nPS++,name:name,qty:0,reorderAt:1,notes:''});
+  DB.partsStock.push({id:_newStockId(),name:name,qty:0,reorderAt:1,notes:''});
   saveDB();curPartsTab='stock';renderParts();toast('Added to stock.','success');
 }
 
@@ -5340,7 +5525,7 @@ function addCommonToStock(){
   let added=0;
   Object.values(tally).forEach(name=>{
     if(!DB.partsStock.find(s=>s.name.toLowerCase()===name.toLowerCase())){
-      DB.partsStock.push({id:DB.nPS++,name:name,qty:0,reorderAt:1,notes:''});
+      DB.partsStock.push({id:_newStockId(),name:name,qty:0,reorderAt:1,notes:''});
       added++;
     }
   });
@@ -5348,6 +5533,9 @@ function addCommonToStock(){
 }
 
 function renderPartsStock(){
+  return `<div class="tw" style="padding:20px"><p style="margin-bottom:12px">Stock now lives in <b>Warehouse Inventory</b>, with warehouses, locations, suppliers, photos and history.</p><button class="btn btn-p btn-sm" onclick="showPage('inventory')">Open Warehouse Inventory →</button></div>`;
+}
+function _oldRenderPartsStock(){
   const stock=[...DB.partsStock].sort((a,b)=>a.name.localeCompare(b.name));
   return`<div class="tw"><div class="th"><h3>Stock Inventory (${stock.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${canEdit()?'<button class="btn btn-sm btn-s" onclick="openManualMerge(\'inventory\')">⇄ Merge</button><button class="btn btn-p btn-sm" onclick="openStockModal()">+ Add Part</button>':''}</div></div>
     ${stock.length?stock.map(s=>{
@@ -5381,7 +5569,7 @@ function saveStock(){
   const d={name:document.getElementById('stNm').value.trim(),qty:parseInt(document.getElementById('stQ').value)||0,reorderAt:parseInt(document.getElementById('stR').value)||1,notes:document.getElementById('stN').value.trim()};
   if(!d.name){toast('Name required.','error');return;}
   if(eid){const i=DB.partsStock.findIndex(s=>s.id===parseInt(eid));if(i>=0)DB.partsStock[i]={...DB.partsStock[i],...d};}
-  else{d.id=DB.nPS++;DB.partsStock.push(d);}
+  else{d.id=_newStockId();DB.partsStock.push(d);}
   saveDB();closeModal();renderParts();toast('Stock saved.','success');
 }
 
@@ -5393,6 +5581,815 @@ function adjustStock(id,delta){
 function delStock(id){
   if(!confirm('Remove from stock?'))return;
   DB.partsStock=DB.partsStock.filter(s=>s.id!==id);saveDB();renderParts();toast('Removed.','info');
+}
+
+// ===== WAREHOUSE INVENTORY =====
+// Machines and spare parts held in the warehouses. Items live in DB.partsStock
+// (the old "Stock Inventory" list, extended with more fields, so existing stock,
+// the dashboard low-stock card and CSV export keep working). Warehouses and
+// suppliers live in DB.warehouses / DB.suppliers.
+// Multi-user safety: partsStock is NOT pushed as a whole array. saveDB() sends only
+// the items this device changed (compared with the last cloud snapshot), merged by
+// id inside a transaction; +/- quantity changes are applied as deltas in the cloud,
+// so two people adjusting the same item at once both count.
+const INV_CONDITIONS=['New','Used','Refurbished','Faulty'];
+const INV_STATUSES=['In stock','Reserved','In use','Under repair','On order','Written off'];
+const INV_CURRENCIES=['SGD','MYR','USD','EUR','CNY','JPY'];
+const INV_HISTORY_MAX=60;
+let invTab='items',invQ='',invKind='all',invWh='';
+let _stockBase={};          // id -> JSON of the item as last seen in the cloud
+
+function _newStockId(){return Date.now()*100+Math.floor(Math.random()*100);}
+function _newSmallId(list){return (list||[]).reduce((m,x)=>Math.max(m,+x.id||0),0)+1;}
+function _arr(v){return Array.isArray(v)?v.filter(Boolean):(v&&typeof v==='object'?Object.values(v).filter(Boolean):[]);}
+function _stockBaseline(){
+  _stockBase={};
+  (DB.partsStock||[]).forEach(s=>{if(s&&s.id!=null)_stockBase[s.id]=JSON.stringify(s);});
+}
+// Push only what this device changed in partsStock (adds, edits, deletes), merged by id.
+function _syncStockAtomic(){
+  if(!USE_FB||!fbDB||!_cloudSynced)return;
+  const local=(DB.partsStock||[]).filter(s=>s&&s.id!=null);
+  const ups=local.filter(s=>_stockBase[s.id]!==JSON.stringify(s));
+  const localIds=new Set(local.map(s=>String(s.id)));
+  const dels=Object.keys(_stockBase).filter(id=>!localIds.has(id));
+  if(!ups.length&&!dels.length)return;
+  // Remember what each item looked like before this device changed it, so a
+  // quantity change is sent as a difference and history entries are merged.
+  const bases={};
+  ups.forEach(s=>{try{bases[s.id]=_stockBase[s.id]?JSON.parse(_stockBase[s.id]):null;}catch(e){bases[s.id]=null;}_stockBase[s.id]=JSON.stringify(s);});
+  dels.forEach(id=>{delete _stockBase[id];});
+  const delSet=new Set(dels);
+  const hkey=x=>[x.t,x.by,x.d,x.n].join('|');
+  fbDB.ref('octoCRM_v4/partsStock').transaction(cur=>{
+    let arr=_arr(cur).filter(x=>!delSet.has(String(x.id)));
+    ups.forEach(s=>{
+      const k=arr.findIndex(x=>x.id===s.id);
+      const c=k>=0?arr[k]:null,b=bases[s.id];
+      const out=_restoreStrippedFromCloud(s,c);
+      if(c&&b){
+        out.qty=Math.max(0,(c.qty||0)+((s.qty||0)-(b.qty||0)));
+        const seen=new Set(),h=[];
+        _arr(c.history).concat(_arr(s.history)).forEach(x=>{const kk=hkey(x);if(!seen.has(kk)){seen.add(kk);h.push(x);}});
+        h.sort((x,y)=>String(x.t).localeCompare(String(y.t)));
+        out.history=h.slice(-INV_HISTORY_MAX);
+      }
+      if(k>=0)arr[k]=out;else arr.push(out);
+    });
+    return arr;
+  }).catch(e=>console.warn('stock sync failed',e));
+}
+function _invHist(it,d,n){
+  if(!Array.isArray(it.history))it.history=[];
+  it.history.push({t:new Date().toISOString(),by:(CUR_USER&&(CUR_USER.name||CUR_USER.username))||'',d:d||0,q:it.qty||0,n:n||''});
+  if(it.history.length>INV_HISTORY_MAX)it.history=it.history.slice(-INV_HISTORY_MAX);
+  it.updatedAt=new Date().toISOString();
+}
+// Quantity change as a delta, applied to the cloud value (not overwritten).
+// Anyone signed in can receive/issue stock (technicians take parts out);
+// adding/editing items needs manager/admin, deleting needs admin.
+function _invCanMove(){return !!CUR_USER;}
+function invAdjust(id,delta,note){
+  if(!_invCanMove())return;
+  const it=(DB.partsStock||[]).find(x=>x.id===id);if(!it)return;
+  delta=parseInt(delta)||0;if(!delta)return;
+  if((it.qty||0)+delta<0){toast(`Only ${it.qty||0} ${it.unit||'pcs'} in stock.`,'error');return;}
+  _invDelta(id,delta,note);
+  if(document.getElementById('globalModal').classList.contains('open')&&document.getElementById('invViewId'))openInvView(id);
+  renderInventory();
+}
+// Core quantity change (no UI): local + cloud delta transaction. Never below 0.
+function _invDelta(id,delta,note){
+  const it=(DB.partsStock||[]).find(x=>x.id===id);if(!it)return false;
+  delta=parseInt(delta)||0;if(!delta)return false;
+  it.qty=Math.max(0,(it.qty||0)+delta);_invHist(it,delta,note);
+  _stockBase[it.id]=JSON.stringify(it);   // don't re-send this via the merge sync
+  _saveLocal();
+  if(USE_FB&&fbDB&&_cloudSynced){
+    const by=(CUR_USER&&(CUR_USER.name||CUR_USER.username))||'';
+    const t=it.history[it.history.length-1].t;   // same stamp as the local entry, so merges don't duplicate it
+    fbDB.ref('octoCRM_v4/partsStock').transaction(cur=>{
+      const arr=_arr(cur);const c=arr.find(x=>x.id===id);
+      if(!c)return arr;   // deleted by someone else meanwhile
+      c.qty=Math.max(0,(c.qty||0)+delta);
+      if(!Array.isArray(c.history))c.history=_arr(c.history);
+      c.history.push({t,by,d:delta,q:c.qty,n:note||''});
+      if(c.history.length>INV_HISTORY_MAX)c.history=c.history.slice(-INV_HISTORY_MAX);
+      c.updatedAt=new Date().toISOString();
+      return arr;
+    }).catch(e=>console.warn('adjust failed',e));
+  }
+  return true;
+}
+function _invIsLow(s){return !!s&&(s.reorderAt||0)>0&&(s.qty||0)<=(s.reorderAt||0);}
+function _whName(id){const w=(DB.warehouses||[]).find(x=>x.id===id);return w?w.name:'';}
+function _supOf(id){return (DB.suppliers||[]).find(x=>x.id===id)||null;}
+function _invThumb(s){const p=(s.photos||[]).find(Boolean);const src=p?photoSrc(p):'';
+  return `<div style="width:56px;height:56px;border-radius:10px;background:var(--bg2);flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--bdr)">${src?`<img src="${src}" loading="lazy" style="width:100%;height:100%;object-fit:cover" alt="">`:(s.kind==='machine'?'🏭':'🔩')}</div>`;}
+
+function renderInventory(){
+  const el=document.getElementById('inventoryContent');if(!el)return;
+  if(!Array.isArray(DB.partsStock))DB.partsStock=[];
+  if(!Array.isArray(DB.warehouses))DB.warehouses=[];
+  if(!Array.isArray(DB.suppliers))DB.suppliers=[];
+  const items=DB.partsStock.filter(Boolean);
+  const low=items.filter(_invIsLow).length;
+  const machines=items.filter(s=>s.kind==='machine').reduce((n,s)=>n+(s.qty||0),0);
+  const parts=items.filter(s=>s.kind!=='machine').reduce((n,s)=>n+(s.qty||0),0);
+  const chip=(t,l)=>`<button class="fc-chip${invTab===t?' active':''}" onclick="invTab='${t}';renderInventory()">${l}</button>`;
+  el.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <h2 style="font-size:var(--fs-xl)">Warehouse Inventory</h2>
+      ${canEdit()?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-s btn-sm" onclick="openModelNames()">🏷 Model names</button><button class="btn btn-p btn-sm" onclick="openInvForm()">+ Add item</button></div>`:''}
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px">
+      <div class="tw" style="padding:12px 14px;margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Machines in stock</div><div style="font-size:22px;font-weight:800">${machines}</div></div>
+      <div class="tw" style="padding:12px 14px;margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Spare parts (units)</div><div style="font-size:22px;font-weight:800">${parts}</div></div>
+      <div class="tw" style="padding:12px 14px;margin:0;cursor:pointer" onclick="invTab='items';invKind='low';renderInventory()"><div style="font-size:var(--fs-xs);color:var(--t3)">Low stock</div><div style="font-size:22px;font-weight:800;color:${low?'var(--er)':'var(--ok)'}">${low}</div></div>
+      <div class="tw" style="padding:12px 14px;margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Warehouses</div><div style="font-size:22px;font-weight:800">${DB.warehouses.length}</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${chip('items','📦 Items')}${chip('stocktake',_stDraft()?'📋 Stocktake •':'📋 Stocktake')}${chip('warehouses','🏬 Warehouses')}${chip('suppliers','🚚 Suppliers')}</div>
+    <div id="invTabBody">${invTab==='warehouses'?_invWhHTML():invTab==='suppliers'?_invSupHTML():invTab==='stocktake'?_stHTML():_invItemsShell()}</div>`;
+  if(invTab==='items')renderInvList();
+  if(invTab==='stocktake')_stRenderList();
+}
+function _invItemsShell(){
+  const k=(v,l)=>`<button class="fc-chip${invKind===v?' active':''}" onclick="invKind='${v}';renderInvList();document.querySelectorAll('[data-invk]').forEach(b=>b.classList.toggle('active',b.dataset.invk==='${v}'))" data-invk="${v}">${l}</button>`;
+  return `<div class="tw" style="padding:12px 14px">
+    <input class="fc" id="invSrch" type="search" placeholder="Search name, part no., serial, location, supplier…" value="${E(invQ)}" oninput="invQ=this.value;renderInvList()" style="margin-bottom:10px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${k('all','All')}${k('machine','Machines')}${k('part','Spare parts')}${k('low','⚠ Low stock')}
+      <select class="fc" style="max-width:200px;padding:6px 10px" onchange="invWh=this.value;renderInvList()"><option value="">All warehouses</option>${(DB.warehouses||[]).map(w=>`<option value="${w.id}"${String(invWh)===String(w.id)?' selected':''}>${E(w.name)}</option>`).join('')}</select>
+    </div></div>
+    <div class="tw" id="invList"></div>`;
+}
+function renderInvList(){
+  const box=document.getElementById('invList');if(!box)return;
+  const q=invQ.trim().toLowerCase();
+  let list=(DB.partsStock||[]).filter(Boolean).filter(s=>{
+    if(invKind==='machine'&&s.kind!=='machine')return false;
+    if(invKind==='part'&&s.kind==='machine')return false;
+    if(invKind==='low'&&!_invIsLow(s))return false;
+    if(invWh&&String(s.warehouseId)!==String(invWh))return false;
+    if(!q)return true;
+    const sup=_supOf(s.supplierId);
+    return [s.name,s.sku,s.serial,s.brand,s.category,s.compatible,s.location,s.notes,s.po,_whName(s.warehouseId),sup&&sup.name,..._swList(s.swOpts)].join(' ').toLowerCase().includes(q);
+  }).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  if(!list.length){box.innerHTML=`<div class="es" style="padding:24px"><p>${(DB.partsStock||[]).length?'No items match.':'No items yet. Tap “+ Add item” to add a machine or spare part.'}</p></div>`;return;}
+  box.innerHTML=`<div class="th"><h3>${list.length} item${list.length===1?'':'s'}</h3></div>`+list.map(s=>{
+    const lowB=_invIsLow(s);const sup=_supOf(s.supplierId);
+    const where=[_whName(s.warehouseId),s.location].filter(Boolean).join(' · ');
+    return `<div class="rpt-card" style="cursor:pointer" onclick="openInvView(${s.id})">
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        ${_invThumb(s)}
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div style="font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis">${E(s.name)}</div>
+            <span class="bd ${lowB?'bd-er':'bd-ok'}" style="white-space:nowrap">${s.qty||0} ${E(s.unit||'pcs')}</span>
+          </div>
+          <div style="font-size:var(--fs-xs);color:var(--t3);margin-top:2px">${s.kind==='machine'?'Machine':'Spare part'}${s.sku?' · '+E(s.sku):''}${s.serial?' · S/N '+E(s.serial):''}${lowB?' · <span style="color:var(--er);font-weight:700">LOW</span>':''}${s.status&&s.status!=='In stock'?' · '+E(s.status):''}</div>
+          ${_swList(s.swOpts).length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${_swChips(s.swOpts)}</div>`:''}
+          <div style="font-size:var(--fs-sm);color:var(--t2);margin-top:2px">${where?'📍 '+E(where):'<span style="color:var(--t3)">No location set</span>'}${sup?' · 🚚 '+E(sup.name):''}</div>
+        </div>
+      </div>
+      ${_invCanMove()?`<div class="rpt-card-actions" style="margin-top:10px" onclick="event.stopPropagation()">
+        <button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},-1,'Issued')" aria-label="Remove one">−1</button>
+        <button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},1,'Received')" aria-label="Add one">+1</button>
+        <button class="btn btn-sm btn-s" onclick="openInvMove(${s.id})">± Qty</button>
+        ${canEdit()?`<button class="btn btn-sm btn-s" onclick="openInvForm(${s.id})">Edit</button>`:''}
+      </div>`:''}
+    </div>`;
+  }).join('');
+}
+function openInvView(id){
+  const s=(DB.partsStock||[]).find(x=>x.id===id);if(!s)return;
+  const sup=_supOf(s.supplierId);
+  const row=(l,v)=>v?`<div class="rpt-card-row"><span class="rc-label">${l}</span><span class="rc-val" style="max-width:65%;text-align:right">${v}</span></div>`:'';
+  const photos=(s.photos||[]).filter(Boolean);
+  const hist=(s.history||[]).slice().reverse().slice(0,30);
+  const wa=sup&&sup.phone?String(sup.phone).replace(/[^\d]/g,''):'';
+  openModal(E(s.name),`<input type="hidden" id="invViewId" value="${s.id}">
+    ${photos.length?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${photos.map(p=>`<a href="${photoSrc(p)}" target="_blank" rel="noopener"><img src="${photoSrc(p)}" style="height:140px;border-radius:10px;border:1px solid var(--bdr)" alt=""></a>`).join('')}</div>`:''}
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+      <span class="bd ${_invIsLow(s)?'bd-er':'bd-ok'}" style="font-size:15px">${s.qty||0} ${E(s.unit||'pcs')} in stock${_invIsLow(s)?' — LOW':''}</span>
+      ${_invCanMove()?`<div style="display:flex;gap:6px"><button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},-1,'Issued')">−1</button><button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},1,'Received')">+1</button><button class="btn btn-sm btn-p" onclick="openInvMove(${s.id})">± Qty</button></div>`:''}
+    </div>
+    ${row('Type',s.kind==='machine'?'Machine':'Spare part')}${row('Part / model no.',E(s.sku))}${row('Serial no.',E(s.serial))}${row('Brand',E(s.brand))}${row('Category',E(s.category))}${row('Options',E(_swList(s.swOpts).join(' · ')))}${row('Fits machines',E(s.compatible))}
+    ${row('Warehouse',E(_whName(s.warehouseId)))}${row('Location / bin',E(s.location))}${row('Reorder when ≤',s.reorderAt?String(s.reorderAt):'')}
+    ${row('Condition',E(s.condition))}${row('Status',E(s.status))}
+    ${row('Price',s.price?`${E(s.currency||'SGD')} ${Number(s.price).toFixed(2)}`:'')}${row('Purchase date',E(s.purchaseDate))}${row('Warranty until',E(s.warrantyUntil))}${row('PO / invoice',E(s.po))}
+    ${row('Notes',E(s.notes))}
+    ${sup?`<div class="tw" style="padding:12px 14px;margin:12px 0 0"><div style="font-weight:700;margin-bottom:4px">🚚 ${E(sup.name)}</div>
+      <div style="font-size:var(--fs-sm);color:var(--t2)">${[sup.contact,sup.address].filter(Boolean).map(E).join(' · ')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${sup.phone?`<a class="btn btn-sm btn-s" href="tel:${E(sup.phone)}">📞 Call</a>`:''}${wa?`<a class="btn btn-sm btn-s" href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${sup.email?`<a class="btn btn-sm btn-s" href="mailto:${E(sup.email)}?subject=${encodeURIComponent('Enquiry: '+(s.name||'')+(s.sku?' ('+s.sku+')':''))}">✉ Email</a>`:''}</div></div>`:''}
+    <div style="font-weight:700;margin:14px 0 6px">History</div>
+    ${hist.length?hist.map(h=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--bdr);font-size:var(--fs-sm)"><span>${h.d?`<b style="color:${h.d>0?'var(--ok)':'var(--er)'}">${h.d>0?'+':''}${h.d}</b> → ${h.q}`:'Edited'}${h.n?' · '+E(h.n):''}</span><span style="color:var(--t3);white-space:nowrap">${E(h.by||'')} ${(()=>{try{return new Date(h.t).toLocaleString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}catch(e){return'';}})()}</span></div>`).join(''):'<div style="color:var(--t3);font-size:var(--fs-sm)">No changes yet.</div>'}
+  `,`${canDelete()?`<button class="btn btn-d" onclick="delInvItem(${s.id})">Delete</button>`:''}<button class="btn btn-s" onclick="closeModal()">Close</button>${canEdit()?`<button class="btn btn-p" onclick="openInvForm(${s.id})">Edit</button>`:''}`);
+}
+function openInvMove(id){
+  const s=(DB.partsStock||[]).find(x=>x.id===id);if(!s)return;
+  openModal('Change quantity — '+E(s.name),`
+    <p style="color:var(--t2);margin-bottom:10px">Now: <b>${s.qty||0} ${E(s.unit||'pcs')}</b></p>
+    <div class="fr"><div class="fg"><label>Action</label><select class="fc" id="invMvDir"><option value="1">Receive (add)</option><option value="-1">Issue / use (remove)</option></select></div>
+    <div class="fg"><label>Quantity</label><input class="fc" type="number" inputmode="numeric" min="1" id="invMvQ" value="1"></div></div>
+    <div class="fg"><label>Note (optional)</label><input class="fc" id="invMvN" placeholder="e.g. PO 1234, for job at CWT, returned faulty"></div>
+  `,`<button class="btn btn-s" onclick="openInvView(${s.id})">Cancel</button><button class="btn btn-p" onclick="invAdjust(${s.id},(parseInt(document.getElementById('invMvQ').value)||0)*parseInt(document.getElementById('invMvDir').value),document.getElementById('invMvN').value.trim()||(document.getElementById('invMvDir').value==='1'?'Received':'Issued'));openInvView(${s.id})">Save</button>`);
+}
+let _invPhotos=[];
+function openInvForm(id){
+  if(!canEdit())return;
+  const s=id?(DB.partsStock||[]).find(x=>x.id===id):null;const d=s||{kind:'part',qty:1,unit:'pcs',condition:'New',status:'In stock',currency:'SGD'};
+  _invPhotos=JSON.parse(JSON.stringify((d.photos||[]).filter(Boolean)));
+  const opt=(arr,v)=>arr.map(o=>`<option${o===v?' selected':''}>${E(o)}</option>`).join('');
+  const whOpts=`<option value="">— Select —</option>`+(DB.warehouses||[]).map(w=>`<option value="${w.id}"${d.warehouseId===w.id?' selected':''}>${E(w.name)}</option>`).join('')+`<option value="__new">+ New warehouse…</option>`;
+  const supOpts=`<option value="">— None —</option>`+(DB.suppliers||[]).map(x=>`<option value="${x.id}"${d.supplierId===x.id?' selected':''}>${E(x.name)}</option>`).join('')+`<option value="__new">+ New supplier…</option>`;
+  openModal(s?'Edit item':'Add item',`
+    <input type="hidden" id="invId" value="${s?s.id:''}">
+    <div class="fg"><label>Type</label><select class="fc" id="invKind"><option value="machine"${d.kind==='machine'?' selected':''}>Machine</option><option value="part"${d.kind!=='machine'?' selected':''}>Spare part</option></select></div>
+    <div class="fg"><label>Name *</label><input class="fc" id="invNm" value="${E(d.name||'')}" placeholder="e.g. ET200PPS strapping machine / Heater element"></div>
+    <div class="fr"><div class="fg"><label>Part / model no.</label><input class="fc" id="invSku" value="${E(d.sku||'')}"></div><div class="fg"><label>Serial no. <span style="font-weight:400;color:var(--t3)">(optional)</span></label><input class="fc" id="invSer" value="${E(d.serial||'')}" placeholder="Blank = record at delivery"></div></div>
+    <div class="fr"><div class="fg"><label>Brand</label><input class="fc" id="invBr" value="${E(d.brand||'')}"></div><div class="fg"><label>Category</label><input class="fc" id="invCat" value="${E(d.category||'')}" list="invCatList" oninput="_swToggle('inv',this.value)"><datalist id="invCatList">${getMachineCategories().map(c=>`<option value="${E(c)}">`).join('')}</datalist></div></div>
+    ${_swHTML('inv',d.swOpts,_isSW(d.category),true)}
+    <div class="fg"><label>Fits machines (models)</label><input class="fc" id="invFit" value="${E(d.compatible||'')}" placeholder="e.g. ET300PPS, ET2200PPS"></div>
+    <div class="fr"><div class="fg"><label>Warehouse</label><select class="fc" id="invWhSel" onchange="if(this.value==='__new')_invQuickWh(this)">${whOpts}</select></div><div class="fg"><label>Location / bin</label><input class="fc" id="invLoc" value="${E(d.location||'')}" placeholder="e.g. Rack B2, shelf 3"></div></div>
+    <div class="fr"><div class="fg"><label>Quantity</label><input class="fc" type="number" inputmode="numeric" min="0" id="invQty" value="${d.qty||0}"></div><div class="fg"><label>Unit</label><input class="fc" id="invUnit" value="${E(d.unit||'pcs')}"></div></div>
+    <div class="fr"><div class="fg"><label>Reorder when ≤</label><input class="fc" type="number" inputmode="numeric" min="0" id="invMin" value="${d.reorderAt||0}"></div><div class="fg"><label>Condition</label><select class="fc" id="invCond">${opt(INV_CONDITIONS,d.condition)}</select></div></div>
+    <div class="fr"><div class="fg"><label>Status</label><select class="fc" id="invSt">${opt(INV_STATUSES,d.status)}</select></div><div class="fg"><label>Supplier</label><select class="fc" id="invSupSel" onchange="if(this.value==='__new')_invQuickSup(this)">${supOpts}</select></div></div>
+    <div class="fr"><div class="fg"><label>Unit price</label><input class="fc" type="number" inputmode="decimal" step="0.01" min="0" id="invPr" value="${d.price||''}"></div><div class="fg"><label>Currency</label><select class="fc" id="invCur">${opt(INV_CURRENCIES,d.currency||'SGD')}</select></div></div>
+    <div class="fr"><div class="fg"><label>Purchase date</label><input class="fc" type="date" id="invPd" value="${E(d.purchaseDate||'')}"></div><div class="fg"><label>Warranty until</label><input class="fc" type="date" id="invWu" value="${E(d.warrantyUntil||'')}"></div></div>
+    <div class="fg"><label>PO / invoice no.</label><input class="fc" id="invPo" value="${E(d.po||'')}"></div>
+    <div class="fg"><label>Notes</label><textarea class="fc" id="invNt" rows="2">${E(d.notes||'')}</textarea></div>
+    <div class="fg"><label>Photos (machine, carton, label) — up to 6</label>
+      <div id="invPhBox" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+      <input type="file" accept="image/*" multiple class="fc" style="padding:10px" onchange="_invAddPhotos(this.files);this.value=''">
+    </div>
+  `,`<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="invSaveBtn" onclick="saveInvItem()">Save</button>`);
+  _invRenderPhotos();
+}
+function _invRenderPhotos(){
+  const b=document.getElementById('invPhBox');if(!b)return;
+  b.innerHTML=_invPhotos.map((p,i)=>`<div style="position:relative"><img src="${photoSrc(p)}" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--bdr)" alt=""><button type="button" onclick="_invPhotos.splice(${i},1);_invRenderPhotos()" aria-label="Remove photo" style="position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:none;background:var(--er);color:#fff;font-weight:700;cursor:pointer">×</button></div>`).join('');
+}
+function _invAddPhotos(files){
+  Array.from(files||[]).forEach(f=>{
+    if(_invPhotos.length>=6)return;
+    const r=new FileReader();
+    r.onload=e=>compImg(e.target.result,1000,.7,du=>{if(_invPhotos.length<6){_invPhotos.push({dataUrl:du,caption:'',timestamp:new Date().toISOString()});_invRenderPhotos();}});
+    r.readAsDataURL(f);
+  });
+}
+function _invQuickWh(sel){
+  const n=(prompt('New warehouse name:')||'').trim();
+  if(!n){sel.value='';return;}
+  const w={id:_newSmallId(DB.warehouses),name:n,address:'',notes:''};DB.warehouses.push(w);saveDB();
+  sel.insertAdjacentHTML('afterbegin',`<option value="${w.id}">${E(n)}</option>`);sel.value=String(w.id);
+}
+function _invQuickSup(sel){
+  const n=(prompt('New supplier name:')||'').trim();
+  if(!n){sel.value='';return;}
+  const x={id:_newSmallId(DB.suppliers),name:n,contact:'',phone:'',email:'',address:'',notes:''};DB.suppliers.push(x);saveDB();
+  sel.insertAdjacentHTML('afterbegin',`<option value="${x.id}">${E(n)}</option>`);sel.value=String(x.id);
+}
+async function saveInvItem(){
+  const v=id=>(document.getElementById(id)?.value||'').trim();
+  const name=v('invNm');if(!name){toast('Name is required.','error');return;}
+  const eid=v('invId');
+  const btn=document.getElementById('invSaveBtn');if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  const whv=v('invWhSel'),supv=v('invSupSel');
+  const d={kind:v('invKind')==='machine'?'machine':'part',name,sku:v('invSku'),serial:v('invSer'),brand:v('invBr'),category:v('invCat'),compatible:v('invFit'),
+    warehouseId:whv&&whv!=='__new'?parseInt(whv):null,location:v('invLoc'),qty:Math.max(0,parseInt(v('invQty'))||0),unit:v('invUnit')||'pcs',
+    reorderAt:Math.max(0,parseInt(v('invMin'))||0),condition:v('invCond'),status:v('invSt'),supplierId:supv&&supv!=='__new'?parseInt(supv):null,
+    price:v('invPr')?Math.max(0,parseFloat(v('invPr'))||0):null,swOpts:_isSW(v('invCat'))?_swHeightOnly(_swRead('inv')):null,currency:v('invCur')||'SGD',purchaseDate:v('invPd'),warrantyUntil:v('invWu'),po:v('invPo'),notes:v('invNt')};
+  let it=eid?(DB.partsStock||[]).find(x=>String(x.id)===eid):null;
+  const id=it?it.id:_newStockId();
+  // Photos: upload new ones to Firebase Storage (same folder rules as report photos);
+  // if Storage isn't available they stay inline (small, compressed).
+  const photos=JSON.parse(JSON.stringify(_invPhotos));
+  if(fbStorage&&fbAuthReady){
+    for(let i=0;i<photos.length;i++){
+      const p=photos[i];if(!p||p.url||!p.dataUrl)continue;
+      try{const r=await _uploadPhotoDataUrl('inv_'+id,p.dataUrl,i);p.url=r.url;p.path=r.path;delete p.dataUrl;}catch(e){console.warn('inventory photo upload failed (kept inline)',e);}
+    }
+  }
+  // Remove photos the user deleted from Storage (best effort).
+  if(it&&fbStorage){(it.photos||[]).forEach(op=>{if(op&&op.path&&!photos.some(p=>p&&p.path===op.path)){try{fbStorage.ref().child(op.path).delete().catch(()=>{});}catch(e){}}});}
+  d.photos=photos;
+  if(it){
+    const dq=d.qty-(it.qty||0);
+    Object.assign(it,d);_invHist(it,dq,dq?'Edited (qty set)':'Edited');
+  }else{
+    it=Object.assign({id},d,{history:[],createdAt:new Date().toISOString()});
+    _invHist(it,it.qty,'Added');
+    DB.partsStock.push(it);
+  }
+  saveDB();closeModal();renderInventory();toast('Item saved.','success');
+}
+function delInvItem(id){
+  if(!canDelete())return;
+  const s=(DB.partsStock||[]).find(x=>x.id===id);if(!s)return;
+  if(!confirm(`Delete “${s.name}” from inventory?`))return;
+  if(fbStorage)(s.photos||[]).forEach(p=>{if(p&&p.path){try{fbStorage.ref().child(p.path).delete().catch(()=>{});}catch(e){}}});
+  DB.partsStock=DB.partsStock.filter(x=>x.id!==id);saveDB();closeModal();renderInventory();toast('Deleted.','info');
+}
+// --- Warehouses & suppliers ---
+function _invWhHTML(){
+  const ws=(DB.warehouses||[]);
+  const cnt=id=>(DB.partsStock||[]).filter(s=>s&&s.warehouseId===id).length;
+  return `<div class="tw"><div class="th"><h3>Warehouses (${ws.length})</h3>${canEdit()?'<button class="btn btn-p btn-sm" onclick="openWhForm()">+ Add</button>':''}</div>
+    ${ws.length?ws.map(w=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">🏬 ${E(w.name)}</span><span class="bd">${cnt(w.id)} item(s)</span></div>
+      ${w.address?`<div style="font-size:var(--fs-sm);color:var(--t2)">${E(w.address)}</div>`:''}${w.notes?`<div style="font-size:var(--fs-xs);color:var(--t3)">${E(w.notes)}</div>`:''}
+      <div class="rpt-card-actions"><button class="btn btn-sm btn-s" onclick="invTab='items';invWh='${w.id}';invKind='all';renderInventory()">View items</button>${canEdit()?`<button class="btn btn-sm btn-s" onclick="openWhForm(${w.id})">Edit</button>`:''}${canDelete()?`<button class="btn btn-sm btn-d" onclick="delWh(${w.id})">Delete</button>`:''}</div></div>`).join(''):'<div class="es" style="padding:20px"><p>No warehouses yet.</p></div>'}</div>`;
+}
+function openWhForm(id){
+  const w=id?(DB.warehouses||[]).find(x=>x.id===id):{};const d=w||{};
+  openModal(id?'Edit warehouse':'Add warehouse',`<input type="hidden" id="whId" value="${d.id||''}">
+    <div class="fg"><label>Name *</label><input class="fc" id="whNm" value="${E(d.name||'')}"></div>
+    <div class="fg"><label>Address</label><input class="fc" id="whAd" value="${E(d.address||'')}"></div>
+    <div class="fg"><label>Notes</label><textarea class="fc" id="whNt" rows="2">${E(d.notes||'')}</textarea></div>`,
+    `<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveWh()">Save</button>`);
+}
+function saveWh(){
+  const g=i=>(document.getElementById(i).value||'').trim();const name=g('whNm');if(!name){toast('Name is required.','error');return;}
+  const id=parseInt(g('whId'));const d={name,address:g('whAd'),notes:g('whNt')};
+  if(id){const w=DB.warehouses.find(x=>x.id===id);if(w)Object.assign(w,d);}else DB.warehouses.push(Object.assign({id:_newSmallId(DB.warehouses)},d));
+  saveDB();closeModal();renderInventory();toast('Warehouse saved.','success');
+}
+function delWh(id){
+  const n=(DB.partsStock||[]).filter(s=>s&&s.warehouseId===id).length;
+  if(!confirm(n?`${n} item(s) are in this warehouse. Delete it anyway? The items stay, with no warehouse.`:'Delete this warehouse?'))return;
+  DB.warehouses=DB.warehouses.filter(x=>x.id!==id);
+  (DB.partsStock||[]).forEach(s=>{if(s&&s.warehouseId===id)s.warehouseId=null;});
+  saveDB();renderInventory();
+}
+function _invSupHTML(){
+  const ss=(DB.suppliers||[]);
+  const cnt=id=>(DB.partsStock||[]).filter(s=>s&&s.supplierId===id).length;
+  return `<div class="tw"><div class="th"><h3>Suppliers (${ss.length})</h3>${canEdit()?'<button class="btn btn-p btn-sm" onclick="openSupForm()">+ Add</button>':''}</div>
+    ${ss.length?ss.map(x=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">🚚 ${E(x.name)}</span><span class="bd">${cnt(x.id)} item(s)</span></div>
+      <div style="font-size:var(--fs-sm);color:var(--t2)">${[x.contact,x.phone,x.email].filter(Boolean).map(E).join(' · ')}</div>${x.address?`<div style="font-size:var(--fs-xs);color:var(--t3)">${E(x.address)}</div>`:''}
+      <div class="rpt-card-actions">${x.phone?`<a class="btn btn-sm btn-s" href="tel:${E(x.phone)}">📞 Call</a>`:''}${x.email?`<a class="btn btn-sm btn-s" href="mailto:${E(x.email)}">✉ Email</a>`:''}${canEdit()?`<button class="btn btn-sm btn-s" onclick="openSupForm(${x.id})">Edit</button>`:''}${canDelete()?`<button class="btn btn-sm btn-d" onclick="delSup(${x.id})">Delete</button>`:''}</div></div>`).join(''):'<div class="es" style="padding:20px"><p>No suppliers yet.</p></div>'}</div>`;
+}
+function openSupForm(id){
+  const x=id?(DB.suppliers||[]).find(s=>s.id===id):{};const d=x||{};
+  openModal(id?'Edit supplier':'Add supplier',`<input type="hidden" id="supId" value="${d.id||''}">
+    <div class="fg"><label>Company name *</label><input class="fc" id="supNm" value="${E(d.name||'')}"></div>
+    <div class="fr"><div class="fg"><label>Contact person</label><input class="fc" id="supCt" value="${E(d.contact||'')}"></div><div class="fg"><label>Phone</label><input class="fc" type="tel" id="supPh" value="${E(d.phone||'')}"></div></div>
+    <div class="fg"><label>Email</label><input class="fc" type="email" id="supEm" value="${E(d.email||'')}"></div>
+    <div class="fg"><label>Address</label><input class="fc" id="supAd" value="${E(d.address||'')}"></div>
+    <div class="fg"><label>Notes (lead time, terms, account no.)</label><textarea class="fc" id="supNt" rows="2">${E(d.notes||'')}</textarea></div>`,
+    `<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveSup()">Save</button>`);
+}
+function saveSup(){
+  const g=i=>(document.getElementById(i).value||'').trim();const name=g('supNm');if(!name){toast('Name is required.','error');return;}
+  const id=parseInt(g('supId'));const d={name,contact:g('supCt'),phone:g('supPh'),email:g('supEm'),address:g('supAd'),notes:g('supNt')};
+  if(id){const x=DB.suppliers.find(s=>s.id===id);if(x)Object.assign(x,d);}else DB.suppliers.push(Object.assign({id:_newSmallId(DB.suppliers)},d));
+  saveDB();closeModal();renderInventory();toast('Supplier saved.','success');
+}
+function delSup(id){
+  if(!confirm('Delete this supplier? Items keep their details but lose the supplier link.'))return;
+  DB.suppliers=DB.suppliers.filter(x=>x.id!==id);
+  (DB.partsStock||[]).forEach(s=>{if(s&&s.supplierId===id)s.supplierId=null;});
+  saveDB();renderInventory();
+}
+
+// ===== STOCK USED ON SERVICE REPORTS =====
+// A report can list items taken from warehouse stock (spare parts used, machines
+// delivered/installed). Saving the report deducts them; editing it applies only
+// the difference; deleting it puts the stock back. Stored on the report as
+// stockUsed:[{itemId,name,sku,kind,qty}] so the report keeps a readable record
+// even if the item is later renamed or deleted.
+let _rsRows=[];          // rows in the open form: {itemId,qty}
+let _rsPrefix='cr';      // 'cr' (create report) or 'er' (edit report)
+function _rsItemOpts(sel){
+  const items=(DB.partsStock||[]).filter(Boolean).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const grp=(kind,label)=>{const g=items.filter(s=>(s.kind==='machine')===(kind==='machine'));return g.length?`<optgroup label="${label}">${g.map(s=>`<option value="${s.id}"${String(s.id)===String(sel)?' selected':''}>${E(s.name)}${s.sku?' ('+E(s.sku)+')':''}${s.serial?' S/N '+E(s.serial):''} — ${s.qty||0} left${s.warehouseId?' @ '+E(_whName(s.warehouseId)):''}</option>`).join('')}</optgroup>`:'';};
+  return `<option value="">— Choose item —</option>`+grp('part','Spare parts')+grp('machine','Machines');
+}
+function _rsHTML(prefix){
+  return `<div class="fg" id="${prefix}StockBox"><label>Items taken from warehouse stock <span style="font-weight:400;color:var(--t3)">(deducted from inventory when saved)</span></label>
+    <div id="${prefix}StockRows"></div>
+    <button type="button" class="btn btn-s btn-sm" onclick="_rsAdd('${prefix}')">+ Add part / machine from stock</button></div>`;
+}
+function _rsOpt(i,k,on){
+  const r=_rsRows[i];if(!r)return;r.opts=r.opts||{};
+  if(on)r.opts[k]=true;else delete r.opts[k];
+  if(k==='display'&&on)r.opts.height=true;
+  if(k==='height'&&!on)delete r.opts.display;
+  _rsRender();
+}
+function _rsAdd(prefix){_rsPrefix=prefix;_rsRows.push({itemId:null,qty:1});_rsRender();}
+function _rsInit(prefix,existing){
+  _rsPrefix=prefix;
+  _rsRows=(existing||[]).map(x=>({itemId:x.itemId,qty:x.qty||1,serials:(x.serials||[]).join(', '),opts:x.opts?JSON.parse(JSON.stringify(x.opts)):{}}));
+  _rsRender();
+}
+function _rsItem(id){return (DB.partsStock||[]).find(x=>String(x.id)===String(id))||null;}
+function _rsSplitSerials(v){return String(v||'').split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);}
+function _rsRender(){
+  const box=document.getElementById(_rsPrefix+'StockRows');if(!box)return;
+  if(!(DB.partsStock||[]).length){box.innerHTML='<div style="font-size:var(--fs-xs);color:var(--t3);margin-bottom:6px">No items in Warehouse Inventory yet.</div>';return;}
+  box.innerHTML=_rsRows.map((r,i)=>{
+    const it=_rsItem(r.itemId);const mach=it&&it.kind==='machine';
+    return `<div style="margin-bottom:8px">
+    <div style="display:flex;gap:6px;align-items:center">
+      <select class="fc" style="flex:1;min-width:0" onchange="_rsRows[${i}].itemId=this.value?Number(this.value):null;_rsRender()">${_rsItemOpts(r.itemId)}</select>
+      <input class="fc" type="number" inputmode="numeric" min="1" value="${r.qty||1}" style="width:70px;flex-shrink:0" aria-label="Quantity" onchange="_rsRows[${i}].qty=Math.max(1,parseInt(this.value)||1)">
+      <button type="button" class="btn btn-s btn-sm" aria-label="Remove" onclick="_rsRows.splice(${i},1);_rsRender()">✕</button></div>
+    ${mach&&_isSW(it.category)?`<div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:var(--fs-sm)"><span style="color:var(--t3);width:100%">Customer add-ons${it.swOpts&&it.swOpts.maxH?` · ${E(it.swOpts.maxH)} m max height`:''}:</span>${SW_OPTS.map(([k,l])=>`<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" style="width:18px;height:18px" ${(r.opts||{})[k]?'checked':''} onchange="_rsOpt(${i},'${k}',this.checked)"> ${k==='display'?'Height detect + display':l}</label>`).join('')}</div>`:''}
+    ${mach?`<input class="fc" style="margin-top:6px" placeholder="Serial no(s). delivered — separate with commas" value="${E(r.serials||'')}" oninput="_rsRows[${i}].serials=this.value;const n=_rsSplitSerials(this.value).length;if(n>(_rsRows[${i}].qty||1)){_rsRows[${i}].qty=n;this.parentNode.querySelector('input[type=number]').value=n;}" aria-label="Serial numbers delivered">`:''}
+    </div>`;}).join('');
+}
+// Current form rows → stockUsed records (merges duplicate rows of the same item).
+function _rsCollect(){
+  const by={};
+  _rsRows.forEach(r=>{if(!r||!r.itemId)return;const k=r.itemId;if(!by[k])by[k]={qty:0,serials:[],opts:{}};
+    Object.assign(by[k].opts,r.opts||{});
+    const sers=_rsSplitSerials(r.serials);
+    by[k].qty+=Math.max(1,parseInt(r.qty)||1,sers.length);   // typing 3 serials counts as 3 units
+    by[k].serials.push(...sers);});
+  return Object.keys(by).map(id=>{const s=_rsItem(id)||{};const o={itemId:Number(id),name:s.name||'',sku:s.sku||'',serial:s.serial||'',kind:s.kind==='machine'?'machine':'part',qty:by[id].qty};
+    if(o.kind==='machine'&&by[id].serials.length)o.serials=[...new Set(by[id].serials)];
+    else if(o.kind==='machine'&&s.serial)o.serials=[s.serial];   // stock item already had its serial
+    if(o.kind==='machine'&&Object.keys(by[id].opts).length)o.opts=by[id].opts;
+    return o;});
+}
+const _rsNorm=v=>String(v||'').trim().toLowerCase();
+// Machines on the report that look like stock but aren't listed yet. Stock machines
+// usually have NO serial (recorded only at delivery), so match on model: the report
+// machine's model = the stock item's part/model no. (or its name). A stock item that
+// does have a serial is matched on serial instead.
+function _rsSuggestMachines(rpt,used){
+  const listed=new Set();used.forEach(u=>(u.serials||[]).forEach(s=>listed.add(_rsNorm(s))));
+  const rm=[{model:rpt.model,serial:rpt.serial},...(rpt.machines||[])].filter(m=>m&&m.serial&&!listed.has(_rsNorm(m.serial)));
+  const seen=new Set(),out={};
+  rm.forEach(m=>{
+    const sk=_rsNorm(m.serial);if(seen.has(sk))return;seen.add(sk);
+    const stock=(DB.partsStock||[]).filter(s=>s&&s.kind==='machine'&&(s.qty||0)>0);
+    const it=stock.find(s=>s.serial&&_rsNorm(s.serial)===sk)
+      ||stock.find(s=>!s.serial&&m.model&&(_modelKey(s.sku)===_modelKey(m.model)||_modelKey(s.name)===_modelKey(m.model)));
+    if(!it)return;
+    if(!out[it.id])out[it.id]={it,serials:[]};
+    out[it.id].serials.push(String(m.serial).trim());
+  });
+  return Object.values(out);
+}
+// Ask before saving: offer matched machines, add delivered serials to the report's
+// machines (so they register at the customer), warn about short stock.
+// Returns the final stockUsed list, or null if the user cancelled.
+function _rsConfirm(rpt,used,old){
+  const sug=_rsSuggestMachines(rpt,used);
+  if(sug.length&&confirm(`Deduct from warehouse stock as delivered?\n\n${sug.map(g=>`• ${g.it.name}${g.it.sku&&g.it.sku!==g.it.name?' ('+g.it.sku+')':''} × ${g.serials.length} — S/N ${g.serials.join(', ')}`).join('\n')}`)){
+    sug.forEach(g=>{
+      const u=used.find(x=>x.itemId===g.it.id);
+      if(u){u.serials=[...new Set([...(u.serials||[]),...g.serials])];u.qty=Math.max(u.qty,u.serials.length);}
+      else used.push({itemId:g.it.id,name:g.it.name||'',sku:g.it.sku||'',serial:g.it.serial||'',kind:'machine',qty:g.serials.length,serials:g.serials.slice()});
+    });
+  }
+  // Machines taken from stock with no serial yet → remind (they can be added later by editing).
+  const noSer=used.filter(u=>u.kind==='machine'&&!(u.serials||[]).length&&!u.serial);
+  if(noSer.length&&!confirm(`No serial number entered for:\n\n${noSer.map(u=>`• ${u.name} × ${u.qty}`).join('\n')}\n\nSave anyway? You can add the serial later by editing the report.`))return null;
+  // Serials typed in the stock picker become machines on the report (→ machine registry).
+  if(Array.isArray(rpt.machines)){
+    const have=new Set(rpt.machines.map(m=>m&&_rsNorm(m.serial)));
+    used.filter(u=>u.kind==='machine').forEach(u=>(u.serials||[]).forEach(s=>{
+      if(have.has(_rsNorm(s)))return;have.add(_rsNorm(s));
+      const model=u.sku||u.name;
+      rpt.machines.push({model,serial:s});
+      if(!rpt.serial&&'serial' in rpt){rpt.serial=s;rpt.model=rpt.model||model;}
+    }));
+  }
+  const oldQ={};(old||[]).forEach(u=>{oldQ[u.itemId]=(oldQ[u.itemId]||0)+u.qty;});
+  const short=used.filter(u=>{const s=_rsItem(u.itemId);return s&&(u.qty-(oldQ[u.itemId]||0))>(s.qty||0);});
+  if(short.length&&!confirm(`Not enough in stock:\n\n${short.map(u=>{const s=_rsItem(u.itemId);return `• ${u.name}: need ${u.qty-(oldQ[u.itemId]||0)}, have ${s.qty||0}`;}).join('\n')}\n\nSave anyway? Stock will go down to 0.`))return null;
+  return used;
+}
+// Apply the difference between the old and new stockUsed lists to inventory.
+function _rsApply(rpt,newUsed,oldUsed,why){
+  const d={};
+  (oldUsed||[]).forEach(u=>{d[u.itemId]=(d[u.itemId]||0)+u.qty;});      // give back the old
+  (newUsed||[]).forEach(u=>{d[u.itemId]=(d[u.itemId]||0)-u.qty;});      // take the new
+  const note=`${why||''}${rpt.jobNo||'Report'}${rpt.customer?' · '+rpt.customer:''}`;
+  const sers={};(newUsed||[]).concat(oldUsed||[]).forEach(u=>{if(u.serials&&u.serials.length)sers[u.itemId]=u.serials;});
+  Object.keys(d).forEach(id=>{if(d[id])_invDelta(Number(id),d[id],note+(sers[id]?' · S/N '+sers[id].join(', '):''));});
+  // Machines delivered from stock: the customer's machine record takes the stock
+  // item's category and max wrapping height, plus the add-ons ticked on the report.
+  (newUsed||[]).filter(u=>u.kind==='machine'&&(u.serials||[]).length).forEach(u=>{
+    const it=_rsItem(u.itemId);if(!it)return;
+    (DB.machines||[]).forEach(m=>{if(m&&u.serials.some(s=>_rsNorm(s)===_rsNorm(m.serial))){
+      if(!m.category&&it.category)m.category=it.category;
+      const o=Object.assign({},m.swOpts||{});
+      if(!o.maxH&&it.swOpts&&it.swOpts.maxH)o.maxH=it.swOpts.maxH;
+      Object.assign(o,u.opts||{});
+      if(Object.keys(o).length)m.swOpts=o;}});
+  });
+  // Parts used also go into the Parts Used log (new parts only — not on edit/delete).
+  if(!oldUsed&&Array.isArray(DB.parts)){
+    (newUsed||[]).filter(u=>u.kind==='part').forEach(u=>DB.parts.push({id:DB.nP++,name:u.name,qty:u.qty,serial:rpt.serial||'',model:rpt.model||'',customer:rpt.customer||'',date:rpt.date||new Date().toISOString().split('T')[0],reportId:rpt.id,jobId:rpt.jobId||null,fromStock:true}));
+  }
+  if(document.getElementById('inventoryContent'))try{renderInventory();}catch(e){}
+}
+
+// ===== MODEL NAME CLEANUP (merge spellings of the same model) =====
+// The same model is often typed several ways ("ET200PPS-2.4", "et200pps 2.4").
+// This tool lists every model name in use, groups spellings that differ only by
+// capitals, spaces, dashes, dots or slashes, and renames chosen names to one
+// correct name EVERYWHERE: machine registry, reports (incl. extra machines and
+// stock used), jobs, POs, parts log and warehouse stock (part/model no. + "fits").
+function _modelKey(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');}
+let _mnSel=new Set();
+function _modelUsage(){
+  const u={};const add=(n,k)=>{n=String(n||'').trim();if(!n)return;if(!u[n])u[n]={machines:0,reports:0,jobs:0,pos:0,stock:0};u[n][k]++;};
+  (DB.machines||[]).forEach(m=>m&&add(m.model,'machines'));
+  (DB.reports||[]).forEach(r=>{if(!r)return;const s=new Set([r.model,...(r.machines||[]).map(m=>m&&m.model)].filter(Boolean));s.forEach(n=>add(n,'reports'));});
+  (DB.jobs||[]).forEach(j=>{if(!j)return;const s=new Set([j.model,...(j.machines||[]).map(m=>m&&m.model)].filter(Boolean));s.forEach(n=>add(n,'jobs'));});
+  (DB.pos||[]).forEach(p=>p&&add(p.model,'pos'));
+  (DB.partsStock||[]).forEach(s=>s&&s.kind==='machine'&&add(s.sku,'stock'));
+  return u;
+}
+function _mnTotal(c){return c.machines+c.reports+c.jobs+c.pos+c.stock;}
+function openModelNames(){
+  if(!canEdit()){toast('Only managers and admins can rename models.','error');return;}
+  _mnSel=new Set();
+  _mnRender();
+}
+function _mnRender(q){
+  const u=_modelUsage();const names=Object.keys(u);
+  const groups={};names.forEach(n=>{const k=_modelKey(n);(groups[k]=groups[k]||[]).push(n);});
+  const dup=Object.values(groups).filter(g=>g.length>1).map(g=>g.sort((a,b)=>_mnTotal(u[b])-_mnTotal(u[a])));
+  const cnt=c=>[c.machines&&`${c.machines} machine${c.machines>1?'s':''}`,c.reports&&`${c.reports} report${c.reports>1?'s':''}`,c.jobs&&`${c.jobs} job${c.jobs>1?'s':''}`,c.pos&&`${c.pos} PO${c.pos>1?'s':''}`,c.stock&&`${c.stock} in stock`].filter(Boolean).join(' · ');
+  q=(q||'').toLowerCase();
+  const list=names.filter(n=>!q||n.toLowerCase().includes(q)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const sel=[..._mnSel];
+  const best=sel.slice().sort((a,b)=>_mnTotal(u[b]||{machines:0,reports:0,jobs:0,pos:0,stock:0})-_mnTotal(u[a]||{machines:0,reports:0,jobs:0,pos:0,stock:0}))[0]||'';
+  openModal('🏷 Model names',`
+    <p style="color:var(--t2);margin-bottom:12px">Pick the spellings that are the same model and merge them into one correct name. It is renamed everywhere: machines, reports, jobs, POs and warehouse stock.</p>
+    ${dup.length?`<div style="font-weight:700;margin-bottom:6px">Likely the same model (${dup.length})</div>
+      ${dup.map((g,gi)=>`<div class="tw" style="padding:10px 12px;margin-bottom:8px">
+        ${g.map((n,i)=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="radio" name="mnG${gi}" value="${E(n)}"${i===0?' checked':''}><span><b>${E(n)}</b> <span style="color:var(--t3);font-size:var(--fs-xs)">${cnt(u[n])}</span></span></label>`).join('')}
+        <button class="btn btn-sm btn-p" style="margin-top:6px" onclick="_mnMergeGroup(${gi})">Merge into selected name</button></div>`).join('')}`
+      :'<div style="color:var(--ok);margin-bottom:10px">✅ No spellings that differ only by spaces, dashes or capitals.</div>'}
+    <div style="font-weight:700;margin:14px 0 6px">All model names (${names.length})</div>
+    <input class="fc" id="mnSrch" type="search" placeholder="Search models…" value="${E(q)}" oninput="_mnRender(this.value);setTimeout(()=>{const e=document.getElementById('mnSrch');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}},0)" style="margin-bottom:8px">
+    <div style="max-height:300px;overflow:auto;border:1px solid var(--bdr);border-radius:var(--r);padding:4px 10px">
+      ${list.map(n=>`<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--bdr)"><input type="checkbox" ${_mnSel.has(n)?'checked':''} onchange="_mnTick(this)" data-n="${E(n)}"><span style="flex:1"><b>${E(n)}</b><br><span style="color:var(--t3);font-size:var(--fs-xs)">${cnt(u[n])}</span></span></label>`).join('')||'<div style="padding:10px;color:var(--t3)">No models.</div>'}
+    </div>
+    <div class="fg" style="margin-top:12px"><label id="mnLbl">${sel.length?`Merge ${sel.length} selected into this name:`:'Tick names above, or one name to rename it'}</label>
+      <input class="fc" id="mnTarget" value="${E(best)}" placeholder="Correct model name, e.g. ET200PPS-2.4" list="mnNames"><datalist id="mnNames">${names.map(n=>`<option value="${E(n)}">`).join('')}</datalist></div>
+  `,`<button class="btn btn-s" onclick="closeModal()">Close</button><button class="btn btn-p" id="mnGo" ${sel.length?'':'disabled'} onclick="_mnMergeSelected()">${sel.length>1?'Merge':'Rename'}</button>`);
+  window._mnDup=dup;
+}
+// Tick/untick without re-drawing the list (keeps the scroll position on phones).
+function _mnTick(cb){
+  const n=cb.dataset.n;cb.checked?_mnSel.add(n):_mnSel.delete(n);
+  const u=_modelUsage(),sel=[..._mnSel];
+  const t=document.getElementById('mnTarget'),l=document.getElementById('mnLbl'),g=document.getElementById('mnGo');
+  if(t&&(!t.value||!t.dataset.typed)){t.value=sel.slice().sort((a,b)=>_mnTotal(u[b])-_mnTotal(u[a]))[0]||'';}
+  if(t&&!t.oninput)t.oninput=()=>{t.dataset.typed='1';};
+  if(l)l.textContent=sel.length?`Merge ${sel.length} selected into this name:`:'Tick names above, or one name to rename it';
+  if(g){g.disabled=!sel.length;g.textContent=sel.length>1?'Merge':'Rename';}
+}
+function _mnMergeGroup(gi){
+  const g=(window._mnDup||[])[gi];if(!g)return;
+  const r=document.querySelector(`input[name="mnG${gi}"]:checked`);const to=r?r.value:g[0];
+  _renameModels(g.filter(n=>n!==to),to);
+}
+function _mnMergeSelected(){
+  const to=(document.getElementById('mnTarget').value||'').trim();
+  if(!to){toast('Enter the correct model name.','error');return;}
+  const from=[..._mnSel].filter(n=>n!==to);
+  if(!from.length){toast('Nothing to change.','info');return;}
+  _renameModels(from,to);
+}
+async function _renameModels(from,to){
+  if(!from.length)return;
+  if(USE_FB&&!_cloudSynced){toast('Wait for the cloud sync to finish first.','error');return;}
+  const fs=new Set(from);const fix=v=>fs.has(String(v||'').trim())?to:v;
+  const u=_modelUsage();let n=0;from.forEach(f=>{if(u[f])n+=_mnTotal(u[f]);});
+  if(!confirm(`Rename to “${to}”:\n\n${from.map(f=>'• '+f).join('\n')}\n\nThis changes about ${n} record(s) for everyone. A JSON backup downloads first.`))return;
+  try{exportJSON();}catch(e){}
+  const fixList=arr=>{let c=false;(arr||[]).forEach(m=>{if(m&&fs.has(String(m.model||'').trim())){m.model=to;c=true;}});return c;};
+  // Machine registry (+ delete-block keys, which include the model)
+  (DB.machines||[]).forEach(m=>{if(m&&fs.has(String(m.model||'').trim()))m.model=to;});
+  if(Array.isArray(DB.deletedMachines))DB.deletedMachines=DB.deletedMachines.map(k=>{const s=String(k);const i=s.indexOf(_MKS);return i<0?k:(fs.has(s.slice(i+1))?s.slice(0,i)+_MKS+to:k);});
+  // Registry duplicates created by the rename (same serial + same model) → keep the first
+  const seen=new Set();let dropped=0;
+  DB.machines=(DB.machines||[]).filter(m=>{if(!m||!m.serial)return true;const k=mKeyOf(m.serial,m.model);if(seen.has(k)){dropped++;return false;}seen.add(k);return true;});
+  (DB.jobs||[]).forEach(j=>{if(!j)return;j.model=fix(j.model);fixList(j.machines);});
+  (DB.pos||[]).forEach(p=>{if(p)p.model=fix(p.model);});
+  (DB.parts||[]).forEach(p=>{if(p)p.model=fix(p.model);});
+  (DB.partsStock||[]).forEach(s=>{if(!s)return;
+    if(s.kind==='machine')s.sku=fix(s.sku);
+    if(s.compatible){const parts=String(s.compatible).split(',').map(x=>x.trim());const nx=[...new Set(parts.map(x=>fs.has(x)?to:x))].join(', ');if(nx!==parts.join(', '))s.compatible=nx;}
+  });
+  const changed=[];
+  (DB.reports||[]).forEach(r=>{if(!r)return;let c=false;
+    if(fs.has(String(r.model||'').trim())){r.model=to;c=true;}
+    if(fixList(r.machines))c=true;
+    (r.stockUsed||[]).forEach(x=>{if(x&&fs.has(String(x.sku||'').trim())){x.sku=to;c=true;}});
+    if(c)changed.push(r);});
+  saveDB();
+  toast(`Renaming in ${changed.length} report(s)…`,'info');
+  for(const r of changed){try{await _upsertReportAtomic(r,true);}catch(e){console.warn('rename report failed',r.id,e);}}
+  _saveLocal();
+  closeModal();
+  toast(`Renamed to “${to}”.${dropped?` ${dropped} duplicate machine entr${dropped>1?'ies':'y'} removed.`:''}`,'success');
+  try{refreshPage();}catch(e){}
+}
+
+// ===== STRETCH WRAPPER OPTIONS =====
+// Extra ticks for Stretch Wrapping Machines (registry machines and warehouse stock):
+// weighing scale, label printer, height detection (with/without display) and the
+// max wrapping height. Stored as m.swOpts / item.swOpts = {scale,label,height,display,maxH}.
+const SW_OPTS=[['scale','Weighing scale'],['label','Label printer'],['height','Height detection'],['display','Height detection with display']];
+const SW_HEIGHTS=['1.8','2.4'];
+function _isSW(cat){return /stretch|wrap/i.test(String(cat||''));}
+// heightOnly: warehouse stock — add-ons (scale, printer, height detection) are only
+// fitted when a customer orders them, so stock records just the max wrapping height.
+function _swHTML(prefix,o,show,heightOnly){
+  o=o||{};
+  return `<div id="${prefix}SwBox" class="tw" style="padding:12px 14px;margin:0 0 12px;${show?'':'display:none'}">
+    <div style="font-weight:700;margin-bottom:8px">${heightOnly?'Stretch wrapper':'Stretch wrapper options'}</div>
+    ${heightOnly?'<div style="font-size:var(--fs-xs);color:var(--t3);margin-bottom:4px">Add-ons (scale, label printer, height detection) are ticked on the service report when the machine goes to a customer.</div>':SW_OPTS.map(([k,l])=>`<label style="display:flex;align-items:center;gap:10px;padding:6px 0;cursor:pointer"><input type="checkbox" id="${prefix}Sw_${k}" ${o[k]?'checked':''} style="width:20px;height:20px" onchange="_swLink('${prefix}','${k}')"> ${l}</label>`).join('')}
+    <div style="margin-top:6px;font-size:var(--fs-sm);color:var(--t2)">Max wrapping height</div>
+    <div style="display:flex;gap:16px;margin-top:4px">${['',...SW_HEIGHTS].map(h=>`<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="radio" name="${prefix}SwH" value="${h}" ${String(o.maxH||'')===h?'checked':''} style="width:20px;height:20px"> ${h?h+' m':'Not set'}</label>`).join('')}</div>
+  </div>`;
+}
+// "With display" implies height detection; un-ticking detection clears display.
+function _swLink(prefix,k){
+  const h=document.getElementById(prefix+'Sw_height'),d=document.getElementById(prefix+'Sw_display');
+  if(k==='display'&&d&&d.checked&&h)h.checked=true;
+  if(k==='height'&&h&&!h.checked&&d)d.checked=false;
+}
+function _swRead(prefix){
+  const box=document.getElementById(prefix+'SwBox');if(!box||box.style.display==='none')return null;
+  const o={};SW_OPTS.forEach(([k])=>{if(document.getElementById(prefix+'Sw_'+k)?.checked)o[k]=true;});
+  const r=document.querySelector(`input[name="${prefix}SwH"]:checked`);if(r&&r.value)o.maxH=r.value;
+  return Object.keys(o).length?o:null;
+}
+function _swToggle(prefix,cat){const b=document.getElementById(prefix+'SwBox');if(b)b.style.display=_isSW(cat)?'':'none';}
+// Short labels for cards, search and CSV.
+function _swList(o){
+  if(!o)return[];const a=[];
+  if(o.maxH)a.push(o.maxH+'m');
+  if(o.scale)a.push('Scale');
+  if(o.label)a.push('Label printer');
+  if(o.display)a.push('Height detection + display');else if(o.height)a.push('Height detection');
+  return a;
+}
+// Reverse of _swList, for CSV import: "2.4m; Scale; Label printer; Height detection + display".
+function _swParse(t){
+  t=String(t||'').toLowerCase();if(!t.trim())return null;const o={};
+  if(/scale|weigh/.test(t))o.scale=true;
+  if(/label/.test(t))o.label=true;
+  if(/height/.test(t))o.height=true;
+  if(/display/.test(t)){o.height=true;o.display=true;}
+  const m=t.match(/(1\.8|2\.4)\s*m?/);if(m)o.maxH=m[1];
+  return Object.keys(o).length?o:null;
+}
+function _swHeightOnly(o){return o&&o.maxH?{maxH:o.maxH}:null;}
+function _swChips(o){return _swList(o).map(t=>`<span class="bd bd-ac" style="font-size:10px">${E(t)}</span>`).join('');}
+
+// ===== STOCKTAKE =====
+// Walk the warehouse with a checklist: items sorted by location, tap ✓ when the
+// shelf matches or type the real count. Counts are kept on this phone as a draft
+// (survives closing the app) until "Review & update stock", which sets each
+// counted item to the counted quantity (in the cloud, as a set — not a delta),
+// logs it in the item's history and keeps a summary in DB.stocktakes.
+const _ST_KEY='ocrm_stocktake_draft';
+let _stQ='',_stOnlyLeft=false;
+function _stDraft(){try{return JSON.parse(localStorage.getItem(_ST_KEY)||'null');}catch(e){return null;}}
+function _stSave(d){try{localStorage.setItem(_ST_KEY,JSON.stringify(d));}catch(e){toast('Could not save the count on this phone.','error');}}
+function _stItems(d){
+  return (DB.partsStock||[]).filter(s=>s&&(!d.wh||String(s.warehouseId)===String(d.wh)))
+    .sort((a,b)=>String(a.location||'~').localeCompare(String(b.location||'~'),undefined,{numeric:true})||(a.name||'').localeCompare(b.name||''));
+}
+function _stHTML(){
+  const d=_stDraft();
+  const past=(DB.stocktakes||[]).slice().reverse().slice(0,10);
+  if(!d){
+    return `<div class="tw" style="padding:16px">
+      <h3 style="margin-bottom:6px">Start a stocktake</h3>
+      <p style="color:var(--t2);margin-bottom:12px">You get a checklist of every item, sorted by rack/bin location. Tap ✓ if the shelf matches, or enter what you actually count. Nothing changes until you review and confirm at the end. Your counts are kept on this phone if you close the app.</p>
+      <div class="fg"><label>Warehouse</label><select class="fc" id="stWh"><option value="">All warehouses</option>${(DB.warehouses||[]).map(w=>`<option value="${w.id}">${E(w.name)}</option>`).join('')}</select></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p" onclick="stStart()">▶ Start stocktake</button><button class="btn btn-s" onclick="stSheet(document.getElementById('stWh').value)">⬇ Count sheet (CSV)</button></div>
+    </div>
+    <div class="tw"><div class="th"><h3>Past stocktakes</h3></div>
+      ${past.length?past.map(p=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">${E(fmtDMY?fmtDMY(p.date.slice(0,10)):p.date.slice(0,10))} · ${E(p.whName||'All warehouses')}</span><span class="bd ${p.diffs.length?'bd-wn':'bd-ok'}">${p.diffs.length} difference${p.diffs.length===1?'':'s'}</span></div>
+        <div style="font-size:var(--fs-sm);color:var(--t2)">${p.counted} of ${p.total} counted · by ${E(p.by||'')}</div>
+        ${p.diffs.length?`<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--ac)">Show differences</summary>${p.diffs.map(x=>`<div style="font-size:var(--fs-sm);padding:4px 0;border-bottom:1px dashed var(--bdr)">${E(x.name)}: ${x.sys} → <b>${x.cnt}</b> (<span style="color:${x.cnt>x.sys?'var(--ok)':'var(--er)'}">${x.cnt>x.sys?'+':''}${x.cnt-x.sys}</span>)</div>`).join('')}</details>`:''}</div>`).join(''):'<div class="es" style="padding:20px"><p>No stocktakes yet.</p></div>'}</div>`;
+  }
+  const items=_stItems(d);const counted=items.filter(s=>d.c[s.id]!==undefined).length;
+  const pct=items.length?Math.round(counted/items.length*100):0;
+  return `<div class="tw" style="padding:14px 16px;position:sticky;top:0;z-index:5">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div><b>Stocktake · ${E(d.wh?_whName(Number(d.wh)):'All warehouses')}</b><div style="font-size:var(--fs-xs);color:var(--t3)">Started ${E(new Date(d.started).toLocaleString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</div></div>
+        <span class="bd ${counted===items.length?'bd-ok':'bd-wn'}" id="stProg">${counted} / ${items.length} counted</span>
+      </div>
+      <div style="height:8px;border-radius:6px;background:var(--bg2);overflow:hidden;margin-top:10px"><div id="stBar" style="height:100%;width:${pct}%;background:var(--ok)"></div></div>
+      <input class="fc" type="search" placeholder="Search item, part no., location…" value="${E(_stQ)}" oninput="_stQ=this.value;_stRenderList()" style="margin-top:10px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+        <label style="display:flex;gap:6px;align-items:center;font-size:var(--fs-sm)"><input type="checkbox" ${_stOnlyLeft?'checked':''} onchange="_stOnlyLeft=this.checked;_stRenderList()"> Only not counted</label>
+        <span style="flex:1"></span>
+        <button class="btn btn-sm btn-s" onclick="stCancel()">Discard</button>
+        <button class="btn btn-sm btn-p" onclick="stReview()">Review &amp; update stock →</button>
+      </div></div>
+    <div class="tw" id="stList"></div>`;
+}
+function _stRenderList(){
+  const box=document.getElementById('stList');const d=_stDraft();if(!box||!d)return;
+  const q=_stQ.trim().toLowerCase();
+  let items=_stItems(d);
+  if(_stOnlyLeft)items=items.filter(s=>d.c[s.id]===undefined);
+  if(q)items=items.filter(s=>[s.name,s.sku,s.serial,s.location,s.brand].join(' ').toLowerCase().includes(q));
+  let lastLoc=null;
+  box.innerHTML=items.length?items.map(s=>{
+    const c=d.c[s.id];const done=c!==undefined;const diff=done&&c!==(s.qty||0);
+    const loc=s.location||'No location';
+    const head=loc!==lastLoc?`<div style="padding:8px 16px;background:var(--bg2);font-size:var(--fs-xs);font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.5px">📍 ${E(loc)}</div>`:'';lastLoc=loc;
+    return head+`<div class="rpt-card" id="stRow${s.id}" style="padding:12px 16px;${done?(diff?'background:var(--wns)':'background:var(--oks)'):''}">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+        <div style="min-width:0"><div style="font-weight:700">${E(s.name)}</div><div style="font-size:var(--fs-xs);color:var(--t3)">${s.kind==='machine'?'Machine':'Part'}${s.sku?' · '+E(s.sku):''} · system: <b>${s.qty||0}</b> ${E(s.unit||'pcs')}</div></div>
+        ${done?`<span class="bd ${diff?'bd-wn':'bd-ok'}" style="white-space:nowrap">${diff?`${c-(s.qty||0)>0?'+':''}${c-(s.qty||0)}`:'✓ OK'}</span>`:''}
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:8px">
+        <button class="btn btn-sm btn-s" aria-label="Minus one" onclick="stStep(${s.id},-1)">−</button>
+        <input class="fc" type="number" inputmode="numeric" min="0" style="width:80px;text-align:center" placeholder="?" value="${done?c:''}" aria-label="Counted quantity" onchange="stSet(${s.id},this.value)">
+        <button class="btn btn-sm btn-s" aria-label="Plus one" onclick="stStep(${s.id},1)">+</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-sm ${done&&!diff?'btn-ok':'btn-s'}" onclick="stSet(${s.id},${s.qty||0})">✓ Matches</button>
+        ${done?`<button class="btn btn-sm btn-s" aria-label="Clear count" onclick="stSet(${s.id},'')">↺</button>`:''}
+      </div></div>`;
+  }).join(''):`<div class="es" style="padding:20px"><p>${_stOnlyLeft?'Everything is counted 🎉':'No items.'}</p></div>`;
+  const all=_stItems(d);const n=all.filter(s=>d.c[s.id]!==undefined).length;
+  const p=document.getElementById('stProg');if(p){p.textContent=`${n} / ${all.length} counted`;p.className='bd '+(n===all.length?'bd-ok':'bd-wn');}
+  const b=document.getElementById('stBar');if(b)b.style.width=(all.length?Math.round(n/all.length*100):0)+'%';
+}
+function stStart(){
+  const wh=document.getElementById('stWh')?.value||'';
+  _stSave({wh,started:new Date().toISOString(),c:{}});_stQ='';_stOnlyLeft=false;
+  renderInventory();
+}
+function stSet(id,v){
+  const d=_stDraft();if(!d)return;
+  if(v===''||v===null||v===undefined)delete d.c[id];else d.c[id]=Math.max(0,parseInt(v)||0);
+  _stSave(d);_stRenderList();
+}
+function stStep(id,k){
+  const d=_stDraft();if(!d)return;const s=(DB.partsStock||[]).find(x=>x.id===id);
+  const cur=d.c[id]!==undefined?d.c[id]:(s?s.qty||0:0);
+  stSet(id,Math.max(0,cur+k));
+}
+function stCancel(){if(!confirm('Discard this stocktake? Counts entered so far will be lost.'))return;localStorage.removeItem(_ST_KEY);renderInventory();}
+function stReview(){
+  const d=_stDraft();if(!d)return;
+  const items=_stItems(d);const counted=items.filter(s=>d.c[s.id]!==undefined);
+  const diffs=counted.filter(s=>d.c[s.id]!==(s.qty||0));
+  const left=items.length-counted.length;
+  openModal('Review stocktake',`
+    <p style="margin-bottom:10px">${counted.length} of ${items.length} item(s) counted.${left?` <b>${left}</b> not counted — they stay as they are.`:''}</p>
+    ${diffs.length?`<div style="font-weight:700;margin-bottom:6px">${diffs.length} difference${diffs.length===1?'':'s'} — stock will be set to the counted quantity:</div>
+      ${diffs.map(s=>{const c=d.c[s.id];const dd=c-(s.qty||0);return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--bdr)"><span>${E(s.name)}${s.location?` <span style="color:var(--t3);font-size:var(--fs-xs)">${E(s.location)}</span>`:''}</span><span style="white-space:nowrap">${s.qty||0} → <b>${c}</b> <span style="color:${dd>0?'var(--ok)':'var(--er)'}">(${dd>0?'+':''}${dd})</span></span></div>`;}).join('')}`
+      :'<div style="color:var(--ok)">✅ Everything counted matches the system.</div>'}
+    <div class="fg" style="margin-top:12px"><label>Note (optional)</label><input class="fc" id="stNote" placeholder="e.g. Year-end stocktake"></div>
+  `,`<button class="btn btn-s" onclick="closeModal()">Back to counting</button><button class="btn btn-p" onclick="stApply()">${diffs.length?'Update stock':'Finish'}</button>`);
+}
+// Set quantity to an absolute count (cloud transaction), logging the change.
+function _invSet(id,qty,note){
+  const it=(DB.partsStock||[]).find(x=>x.id===id);if(!it)return;
+  const old=it.qty||0;qty=Math.max(0,parseInt(qty)||0);if(qty===old)return;
+  it.qty=qty;_invHist(it,qty-old,note);
+  _stockBase[it.id]=JSON.stringify(it);_saveLocal();
+  if(USE_FB&&fbDB&&_cloudSynced){
+    const by=(CUR_USER&&(CUR_USER.name||CUR_USER.username))||'';const t=it.history[it.history.length-1].t;
+    fbDB.ref('octoCRM_v4/partsStock').transaction(cur=>{
+      const arr=_arr(cur);const c=arr.find(x=>x.id===id);if(!c)return arr;
+      const d=qty-(c.qty||0);c.qty=qty;
+      if(!Array.isArray(c.history))c.history=_arr(c.history);
+      c.history.push({t,by,d,q:qty,n:note||''});
+      if(c.history.length>INV_HISTORY_MAX)c.history=c.history.slice(-INV_HISTORY_MAX);
+      c.updatedAt=new Date().toISOString();return arr;
+    }).catch(e=>console.warn('stocktake set failed',e));
+  }
+}
+function stApply(){
+  const d=_stDraft();if(!d)return;
+  if(USE_FB&&!_cloudSynced){toast('Wait for the cloud sync to finish first.','error');return;}
+  const items=_stItems(d);const counted=items.filter(s=>d.c[s.id]!==undefined);
+  const diffs=counted.filter(s=>d.c[s.id]!==(s.qty||0)).map(s=>({itemId:s.id,name:s.name,sys:s.qty||0,cnt:d.c[s.id]}));
+  const extra=(document.getElementById('stNote')?.value||'').trim();
+  const note='Stocktake'+(extra?' · '+extra:'');
+  diffs.forEach(x=>_invSet(x.itemId,x.cnt,note));
+  if(!Array.isArray(DB.stocktakes))DB.stocktakes=[];
+  DB.stocktakes.push({id:Date.now(),date:new Date().toISOString(),started:d.started,by:(CUR_USER&&(CUR_USER.name||CUR_USER.username))||'',wh:d.wh||'',whName:d.wh?_whName(Number(d.wh)):'',note:extra,total:items.length,counted:counted.length,diffs});
+  if(DB.stocktakes.length>50)DB.stocktakes=DB.stocktakes.slice(-50);
+  saveDB();localStorage.removeItem(_ST_KEY);closeModal();renderInventory();
+  toast(diffs.length?`Stock updated for ${diffs.length} item(s).`:'Stocktake saved — no differences.','success');
+}
+// Printable count sheet for counting on paper.
+function stSheet(wh){
+  const items=_stItems({wh});
+  const rows=items.map(s=>({location:s.location||'',name:s.name,sku:s.sku||'',kind:s.kind==='machine'?'Machine':'Spare part',warehouse:_whName(s.warehouseId),unit:s.unit||'pcs',systemQty:s.qty||0,counted:'',notes:''}));
+  downloadFile(toCSV(['location','name','sku','kind','warehouse','unit','systemQty','counted','notes'],rows),`stocktake_sheet_${new Date().toISOString().slice(0,10)}.csv`);
 }
 
 // ===== PO IMPORT =====
@@ -6446,6 +7443,8 @@ function renderDataMgmt(){
         <button class="btn btn-p btn-sm" onclick="exportCSV('agents')">Agents (${(DB.agents||[]).length})</button>
         <button class="btn btn-p btn-sm" onclick="exportCSV('companies')">Companies (3)</button>
         <button class="btn btn-p btn-sm" onclick="exportCSV('inventory')">Inventory (${(DB.partsStock||[]).length})</button>
+        <button class="btn btn-p btn-sm" onclick="exportCSV('warehouses')">Warehouses (${(DB.warehouses||[]).length})</button>
+        <button class="btn btn-p btn-sm" onclick="exportCSV('suppliers')">Suppliers (${(DB.suppliers||[]).length})</button>
         <button class="btn btn-p btn-sm" onclick="exportCSV('pos')">Purchase Orders (${(DB.pos||[]).length})</button>
         <button class="btn btn-p btn-sm" onclick="exportCSV('leaves')">Leave / MC (${(DB.leaves||[]).length})</button>
         <button class="btn btn-s btn-sm" onclick="exportAllCSV()">📦 Export All</button>
@@ -6463,7 +7462,9 @@ function renderDataMgmt(){
           <option value="technicians">Technicians</option>
           <option value="agents">Agents / Companies</option>
           <option value="companies">Companies Letterhead</option>
-          <option value="inventory">Inventory / Parts Stock</option>
+          <option value="inventory">Warehouse Inventory (machines &amp; parts)</option>
+          <option value="warehouses">Warehouses</option>
+          <option value="suppliers">Suppliers</option>
           <option value="pos">Purchase Orders</option>
           <option value="leaves">Leave / MC</option>
         </select>
@@ -6496,7 +7497,20 @@ function renderDataMgmt(){
       </div>
     </div>
 
-    <div class="oc"><h3>💾 Full Backup</h3><p>Export the entire database as a single JSON file for full backup and restore.</p>
+    <div class="oc"><h3>📱 Phone Storage</h3>
+      <p>Each phone keeps only a limited offline copy so its browser storage never fills up. Everything stays in the cloud (Firebase); older reports load from there.</p>
+      <div id="phoneStorageStatus" style="margin:12px 0;font-size:var(--fs-sm);color:var(--t2)">Checking…</div>
+      <div class="fg" style="max-width:360px;margin:6px 0 4px">
+        <label>Reports kept on this phone (newest)</label>
+        <div style="display:flex;gap:8px">
+          <input class="fc" type="number" min="10" max="5000" id="lsReportsN" value="${_LS_REPORTS_N}" style="max-width:120px">
+          <button class="btn btn-s btn-sm" onclick="setLocalReportsN()">Save</button>
+        </div>
+        <span style="font-size:var(--fs-xs);color:var(--t3)">If these don't fit in ~${(_LS_BUDGET_CHARS/1048576).toFixed(1)} MB, fewer are kept automatically. This device only.</span>
+      </div>
+    </div>
+
+    <div class="oc"><h3>💾 Full Backup</h3><p>Export the entire database as a single JSON file for full backup and restore. Includes reports, machines (with options), warehouse inventory and stock history, warehouses and suppliers. Photos stored in the cloud are saved as links.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
         <button class="btn btn-p btn-sm" onclick="exportJSON()">📤 Export JSON Backup</button>
         <button class="btn btn-s btn-sm" onclick="document.getElementById('jsonImpFile').click()">📥 Restore from JSON</button>
@@ -6533,7 +7547,7 @@ function renderDataMgmt(){
       </div>
     </div>
     <div class="oc" style="border-left:4px solid var(--ok)"><h3>🛟 Auto-Backups (safety net)</h3>
-      <p>The app keeps the last ${_BK_MAX} cloud snapshots <b>plus a daily full-data snapshot for the last ${_DAYBK_DAYS} days</b> locally on this device. If reports ever go missing, restore a snapshot from before the loss.</p>
+      <p>The app keeps up to the last ${_BK_MAX} cloud snapshots <b>plus a daily full-data snapshot for up to the last ${_DAYBK_DAYS} days</b> (fewer if the database is large or the phone is low on space) locally on this device. If reports ever go missing, restore a snapshot from before the loss.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
         <button class="btn btn-s btn-sm" onclick="openAutoBackups()">🛟 View / Restore Backups</button>
       </div>
@@ -6541,6 +7555,7 @@ function renderDataMgmt(){
   </div>`;
   renderPhotoMigStatus();
   renderArchiveStatus();
+  try{renderPhoneStorage();}catch(e){}
 }
 
 // Show how many active reports are old enough to archive (>_ARCHIVE_YEARS).
@@ -6621,8 +7636,8 @@ function exportCSV(table){
       headers=['id','name','address','contact','phone','email','agent'];
       rows=DB.custs;break;
     case 'machines':
-      headers=['id','serial','model','category','customer','location','installDate','warranty','purchaseRental','serviceContract','maintFrequency','manualNextDue','lastPMManual','pmExclude'];
-      rows=(DB.machines||[]).map(m=>({...m,pmExclude:m.pmExclude?'true':''}));break;
+      headers=['id','serial','model','category','options','customer','location','installDate','warranty','purchaseRental','serviceContract','maintFrequency','manualNextDue','lastPMManual','pmExclude'];
+      rows=(DB.machines||[]).map(m=>({...m,options:_swList(m.swOpts).join('; '),pmExclude:m.pmExclude?'true':''}));break;
     case 'reports':
       headers=['id','company','jobNo','date','dates','customer','contact','contactNum','model','serial','machines','engineer','type','timeStart','timeEnd','remarks','recommendations','status','nextVisit','checklist','checklists'];
       rows=DB.reports.map(r=>({...r,dates:(Array.isArray(r.dates)&&r.dates.length)?JSON.stringify(r.dates):'',machines:(Array.isArray(r.machines)&&r.machines.length)?JSON.stringify(r.machines):'',checklist:r.checklist?JSON.stringify(r.checklist):'',checklists:(Array.isArray(r.checklists)&&r.checklists.length)?JSON.stringify(r.checklists):''}));break;
@@ -6639,8 +7654,14 @@ function exportCSV(table){
       headers=['key','name','addr','tel','email','uen','color','tag'];
       rows=['octopack','jw','redbox'].map(k=>({key:k,...CO[k]}));break;
     case 'inventory':
-      headers=['id','name','qty','reorderAt','notes'];
-      rows=DB.partsStock||[];break;
+      headers=['id','kind','name','sku','serial','brand','category','options','compatible','warehouse','location','qty','unit','reorderAt','condition','status','supplier','supplierPhone','supplierEmail','price','currency','purchaseDate','warrantyUntil','po','notes','photos'];
+      rows=(DB.partsStock||[]).filter(Boolean).map(s=>{const sp=_supOf(s.supplierId)||{};return {...s,kind:s.kind==='machine'?'Machine':'Spare part',warehouse:_whName(s.warehouseId),options:_swList(s.swOpts).join('; '),supplier:sp.name||'',supplierPhone:sp.phone||'',supplierEmail:sp.email||'',photos:(s.photos||[]).filter(p=>p&&p.url).map(p=>p.url).join(' ')};});break;
+    case 'warehouses':
+      headers=['id','name','address','notes'];
+      rows=DB.warehouses||[];break;
+    case 'suppliers':
+      headers=['id','name','contact','phone','email','address','notes'];
+      rows=DB.suppliers||[];break;
     case 'pos':
       headers=['id','poNo','date','customer','address','contact','contactPhone','title','desc','model','serial','type','priority','status','jobId','createdAt'];
       rows=DB.pos||[];break;
@@ -6657,7 +7678,7 @@ function exportCSV(table){
 
 function exportAllCSV(){
   const ts=new Date().toISOString().split('T')[0];
-  ['customers','machines','reports','jobs','technicians','agents','companies','inventory','pos','leaves'].forEach(t=>exportCSV(t));
+  ['customers','machines','reports','jobs','technicians','agents','companies','inventory','warehouses','suppliers','pos','leaves'].forEach(t=>exportCSV(t));
   toast('All tables exported.','success');
 }
 
@@ -6671,7 +7692,9 @@ function downloadTemplate(){
     technicians:'id,name,phone,email,spec\n,New Tech,+6599999999,tech@company.com,General',
     agents:'id,name,type,address,contact,phone,email\n,New Agent Co,Agent,123 Street,Mr Smith,+6512345678,agent@company.com',
     companies:'key,name,addr,tel,email,uen,color,tag\noctopack,OCTOPACK SEA PTE LTD,7 Yishun Industrial Street 1 #03-49,+65 6909 8136,CS@octopack.com.sg,201709641E,#1d4ed8,OCTOPACK - The Better Way To Pack\njw,JW Supplies & Works Pte Ltd,9 Yishun Industrial Street 1 #02-37,+65 9061 8811,joyce@jwsupplies.sg,201822151K,#2563eb,JW Supplies & Works Pte Ltd\nredbox,Redbox Global Solutions Pte Ltd,7 Yishun Industrial Street 1 #03-49,+65 6909 8136,engineering@redboxgs.com,201710953N,#dc2626,Redbox Global Solutions',
-    inventory:'id,name,qty,reorderAt,notes\n,Drive Belt,5,2,Supplier ABC — P/N 12345\n,Hydraulic Oil 5L,3,1,',
+    inventory:'id,kind,name,sku,serial,brand,category,options,compatible,warehouse,location,qty,unit,reorderAt,condition,status,supplier,price,currency,purchaseDate,warrantyUntil,po,notes\n,Machine,Stretch wrapper,ET200PPS-2.4,,EAM-Mosca,Stretch Wrapping Machines,2.4m; Scale; Height detection + display,,Yishun Warehouse,Bay 3,2,unit,0,New,In stock,ABC Supplies,8500,SGD,2026-12-01,2027-12-01,PO-1001,\n,Spare part,Drive Belt,DB-12345,,,,,ET300PPS,Yishun Warehouse,Rack B2,5,pcs,2,New,In stock,ABC Supplies,25,SGD,,,,',
+    warehouses:'id,name,address,notes\n,Yishun Warehouse,7 Yishun Industrial Street 1,',
+    suppliers:'id,name,contact,phone,email,address,notes\n,ABC Supplies,Mr Tan,+6591234567,sales@example.com,,Lead time 2 weeks',
     pos:'id,poNo,date,customer,address,contact,contactPhone,title,desc,model,serial,type,priority,status,jobId,createdAt\n,PO-2025-001,2025-05-01,Example Corp,123 Main St,John Doe,+6512345678,PM Service,Routine maintenance,ET300PPS,SN12345,Preventive Maintenance,Medium,Open,,',
     leaves:'id,techId,techName,type,start,end,note\n,,Colin Tan,Annual Leave,2026-06-15,2026-06-18,Overseas\n,,Ahmad Razak,Medical Leave (MC),2026-06-20,2026-06-20,Clinic'
   };
@@ -6745,6 +7768,7 @@ function importCSV(){
             const existing=DB.machines.find(m=>m.serial===obj.serial&&(m.model||'')===(obj.model||''))||DB.machines.find(m=>m.serial===obj.serial);
             if(existing){Object.assign(existing,{model:obj.model||existing.model,category:obj.category||existing.category,customer:obj.customer||existing.customer,location:obj.location||existing.location,installDate:obj.installdate||existing.installDate,warranty:obj.warranty||existing.warranty,purchaseRental:obj.purchaserental||existing.purchaseRental,serviceContract:obj.servicecontract||existing.serviceContract,maintFrequency:obj.maintfrequency||existing.maintFrequency,manualNextDue:obj.manualnextdue||existing.manualNextDue||'',lastPMManual:obj.lastpmmanual||existing.lastPMManual||''});if(obj.pmexclude!==undefined&&obj.pmexclude!=='')existing.pmExclude=_pmEx;updated++;}
             else{const m={id:DB.nM++,serial:obj.serial,model:obj.model||'',category:obj.category||'',customer:obj.customer||'',location:obj.location||'',installDate:obj.installdate||'',warranty:obj.warranty||'12 months',purchaseRental:obj.purchaserental||'Purchase',serviceContract:obj.servicecontract||'Nil',maintFrequency:obj.maintfrequency||'',manualNextDue:obj.manualnextdue||'',lastPMManual:obj.lastpmmanual||''};if(_pmEx)m.pmExclude=true;DB.machines.push(m);added++;}
+            if(obj.options!==undefined&&String(obj.options).trim()){const mm=DB.machines.find(m=>m.serial===obj.serial&&(m.model||'')===(obj.model||''))||DB.machines.find(m=>m.serial===obj.serial);if(mm)mm.swOpts=_swParse(obj.options);}
             break;
           }
           case 'reports':{
@@ -6803,9 +7827,36 @@ function importCSV(){
           case 'inventory':{
             if(!obj.name)return;
             if(!Array.isArray(DB.partsStock))DB.partsStock=[];
-            const existing=DB.partsStock.find(s=>s.name.toLowerCase()===obj.name.toLowerCase()||(obj.id&&s.id===parseInt(obj.id)));
-            if(existing){Object.assign(existing,{name:obj.name||existing.name,qty:obj.qty!==''&&obj.qty!==undefined?parseInt(obj.qty)||0:existing.qty,reorderAt:obj.reorderat!==''&&obj.reorderat!==undefined?parseInt(obj.reorderat)||1:existing.reorderAt,notes:obj.notes||existing.notes});updated++;}
-            else{DB.partsStock.push({id:DB.nPS++,name:obj.name,qty:parseInt(obj.qty)||0,reorderAt:parseInt(obj.reorderat)||1,notes:obj.notes||''});added++;}
+            const has=k=>obj[k]!==undefined&&String(obj[k]).trim()!=='';
+            const existing=(obj.id&&DB.partsStock.find(s=>String(s.id)===String(obj.id).trim()))
+              ||DB.partsStock.find(s=>(s.name||'').toLowerCase()===obj.name.toLowerCase()&&(!has('sku')||(s.sku||'').toLowerCase()===String(obj.sku).toLowerCase()));
+            const f={name:obj.name};
+            if(has('kind'))f.kind=/machine/i.test(obj.kind)?'machine':'part';
+            ['sku','serial','brand','category','compatible','location','unit','condition','status','currency','po','notes'].forEach(k=>{if(has(k))f[k]=String(obj[k]).trim();});
+            if(has('purchasedate'))f.purchaseDate=obj.purchasedate.trim();
+            if(has('warrantyuntil'))f.warrantyUntil=obj.warrantyuntil.trim();
+            if(has('qty'))f.qty=Math.max(0,parseInt(obj.qty)||0);
+            if(has('reorderat'))f.reorderAt=Math.max(0,parseInt(obj.reorderat)||0);
+            if(has('price'))f.price=Math.max(0,parseFloat(obj.price)||0);
+            if(has('options'))f.swOpts=_swHeightOnly(_swParse(obj.options));
+            if(has('warehouse')){const n=obj.warehouse.trim();let w=(DB.warehouses||[]).find(x=>(x.name||'').toLowerCase()===n.toLowerCase());if(!w){w={id:_newSmallId(DB.warehouses),name:n,address:'',notes:''};DB.warehouses.push(w);}f.warehouseId=w.id;}
+            if(has('supplier')){const n=obj.supplier.trim();let sp=(DB.suppliers||[]).find(x=>(x.name||'').toLowerCase()===n.toLowerCase());if(!sp){sp={id:_newSmallId(DB.suppliers),name:n,contact:'',phone:obj.supplierphone||'',email:obj.supplieremail||'',address:'',notes:''};DB.suppliers.push(sp);}f.supplierId=sp.id;}
+            if(existing){const dq=(f.qty!==undefined)?f.qty-(existing.qty||0):0;Object.assign(existing,f);if(dq)_invHist(existing,dq,'CSV import');updated++;}
+            else{const cid=String(obj.id||'').trim();const it=Object.assign({id:/^\d+$/.test(cid)?Number(cid):_newStockId(),kind:'part',qty:0,reorderAt:0,unit:'pcs',photos:[],history:[]},f);_invHist(it,it.qty,'CSV import');DB.partsStock.push(it);added++;}
+            break;
+          }
+          case 'warehouses':{
+            if(!obj.name)return;
+            const ex=(DB.warehouses||[]).find(x=>(x.name||'').toLowerCase()===obj.name.toLowerCase()||(obj.id&&String(x.id)===String(obj.id)));
+            const f={name:obj.name.trim(),address:obj.address||'',notes:obj.notes||''};
+            if(ex){Object.assign(ex,f);updated++;}else{DB.warehouses.push(Object.assign({id:_newSmallId(DB.warehouses)},f));added++;}
+            break;
+          }
+          case 'suppliers':{
+            if(!obj.name)return;
+            const ex=(DB.suppliers||[]).find(x=>(x.name||'').toLowerCase()===obj.name.toLowerCase()||(obj.id&&String(x.id)===String(obj.id)));
+            const f={name:obj.name.trim(),contact:obj.contact||'',phone:obj.phone||'',email:obj.email||'',address:obj.address||'',notes:obj.notes||''};
+            if(ex){Object.assign(ex,f);updated++;}else{DB.suppliers.push(Object.assign({id:_newSmallId(DB.suppliers)},f));added++;}
             break;
           }
           case 'pos':{
@@ -6852,6 +7903,7 @@ function importCSV(){
 }
 
 function exportJSON(){
+  if(_dbIsLocalTrimmed()&&!confirm('Not synced with the cloud yet — this phone only holds the newest '+_lsStatus.kept+' of '+_lsStatus.total+' report(s), without some photos.\n\nExport this partial copy anyway? (Wait for sync for a full backup.)'))return;
   const ts=new Date().toISOString().split('T')[0];
   downloadFile(JSON.stringify(DB,null,2),`octocrm_backup_${ts}.json`,'application/json');
   toast('Full backup exported.','success');
@@ -6869,7 +7921,7 @@ function _applyFullRestore(data){
   if(!Array.isArray(DB.users)||!DB.users.length){DB.users=[{id:1,username:'admin',password:'admin123',name:'Administrator',role:'admin'}];DB.nU=2;}
   // Normalize arrays/counters — older backups may predate parts/leaves/pos keys;
   // without this, DB.parts.push etc. crash after a restore.
-  ['reports','jobs','techs','custs','machines','agents','deletedCusts','deletedMachines','parts','partsStock','pos','leaves'].forEach(k=>{if(!Array.isArray(DB[k]))DB[k]=[];});
+  ['reports','jobs','techs','custs','machines','agents','deletedCusts','deletedMachines','parts','partsStock','warehouses','suppliers','stocktakes','pos','leaves'].forEach(k=>{if(!Array.isArray(DB[k]))DB[k]=[];});
   if(!DB.nR)DB.nR=1;if(!DB.nJ)DB.nJ=1;if(!DB.nT)DB.nT=1;if(!DB.nC)DB.nC=1;if(!DB.nU)DB.nU=1;if(!DB.nM)DB.nM=200;if(!DB.nA)DB.nA=1;if(!DB.nP)DB.nP=1;if(!DB.nPS)DB.nPS=1;if(!DB.nPO)DB.nPO=1;if(!DB.nL)DB.nL=1;
   saveDB();
   (DB.reports||[]).slice().forEach(r=>{if(r&&r.id!=null)_upsertReportAtomic(r,true);});
@@ -7218,15 +8270,19 @@ function autoBackupSnapshot(){
     if(now-_lastBkTs<120000)return; // throttle: at most every 2 min
     _lastBkTs=now;
     if(!DB||!Array.isArray(DB.reports))return;
-    const snap={ts:now,reportCount:DB.reports.length,jobCount:(DB.jobs||[]).length,nR:DB.nR,data:JSON.parse(JSON.stringify(DB))};
-    _idbPut(_BK_PREFIX+now,snap).then(()=>_pruneAutoBackups()).catch(()=>{});
+    const json=JSON.stringify(DB);
+    _sizeBackupRetention(json.length);
+    const snap={ts:now,reportCount:DB.reports.length,jobCount:(DB.jobs||[]).length,nR:DB.nR,data:JSON.parse(json)};
+    // On a quota error, prune to the minimum and skip this snapshot (never crash).
+    _idbPut(_BK_PREFIX+now,snap).then(()=>_pruneAutoBackups()).catch(()=>{_bkKeep=2;_dayKeep=2;_pruneAutoBackups();_pruneDailyBackups();});
+    setTimeout(()=>{try{_checkDeviceQuota();}catch(e){}},5000);
     _dailyBackupSnapshot(snap); // reuse the same snapshot for the daily tier
   }catch(e){}
 }
 // YYYY-MM-DD (local) — day-keys sort chronologically as strings so prune is trivial.
 function _dayKey(ts){const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
 function _dailyBackupSnapshot(snap){
-  try{_idbPut(_DAYBK_PREFIX+_dayKey(snap.ts),snap).then(()=>_pruneDailyBackups()).catch(()=>{});}catch(e){}
+  try{_idbPut(_DAYBK_PREFIX+_dayKey(snap.ts),snap).then(()=>_pruneDailyBackups()).catch(()=>{_dayKeep=2;_pruneDailyBackups();});}catch(e){}
 }
 // Enumerate IDB keys for a backup tier (defaults to the rolling-recent prefix).
 function _bkKeys(prefix){prefix=prefix||_BK_PREFIX;return _idbOpen().then(db=>new Promise(res=>{
@@ -7235,8 +8291,47 @@ function _bkKeys(prefix){prefix=prefix||_BK_PREFIX;return _idbOpen().then(db=>ne
   if(st.openKeyCursor){rq.onsuccess=()=>{const c=rq.result;if(c){if(String(c.key).indexOf(prefix)===0)keys.push(c.key);c.continue();}else{db.close();res(keys.sort());}};rq.onerror=()=>{db.close();res(keys);};}
   else{rq.onsuccess=()=>{db.close();res((rq.result||[]).filter(k=>String(k).indexOf(prefix)===0).sort());};rq.onerror=()=>{db.close();res([]);};}
 }));}
-function _pruneAutoBackups(){return _bkKeys().then(keys=>{const extra=keys.length-_BK_MAX;for(let i=0;i<extra;i++)_idbDel(keys[i]);});}
-function _pruneDailyBackups(){return _bkKeys(_DAYBK_PREFIX).then(keys=>{const extra=keys.length-_DAYBK_DAYS;for(let i=0;i<extra;i++)_idbDel(keys[i]);});}
+// Backups are full DB copies, so their count scales with DB size: together they
+// stay within ~_BK_BUDGET bytes (min 2 of each tier, max _BK_MAX / _DAYBK_DAYS).
+const _BK_BUDGET=120*1048576;   // ~120 MB for all snapshots
+let _bkKeep=_BK_MAX,_dayKeep=_DAYBK_DAYS,_bkLowSpace=false;
+function _sizeBackupRetention(chars){
+  const per=Math.max(1,chars*2);   // rough on-disk size of one snapshot
+  const n=Math.floor(_BK_BUDGET/2/per);
+  _bkKeep=_bkLowSpace?2:Math.max(2,Math.min(_BK_MAX,n));
+  _dayKeep=_bkLowSpace?2:Math.max(2,Math.min(_DAYBK_DAYS,n));
+}
+function _pruneAutoBackups(){return _bkKeys().then(keys=>{const extra=keys.length-_bkKeep;for(let i=0;i<extra;i++)_idbDel(keys[i]);});}
+function _pruneDailyBackups(){return _bkKeys(_DAYBK_PREFIX).then(keys=>{const extra=keys.length-_dayKeep;for(let i=0;i<extra;i++)_idbDel(keys[i]);});}
+// If the browser says this site is using >80% of its allowed space, shrink the
+// offline caches automatically (backups → 2 each, media cache → half / off).
+let _quotaInfo=null;
+async function _checkDeviceQuota(){
+  if(!navigator.storage||!navigator.storage.estimate)return null;
+  try{
+    const e=await navigator.storage.estimate();
+    _quotaInfo={usage:e.usage||0,quota:e.quota||0};
+    const r=e.quota?e.usage/e.quota:0;
+    const wasLow=_bkLowSpace;
+    _bkLowSpace=r>0.8;
+    _mediaCapFactor=r>0.95?0:(r>0.8?0.5:1);
+    if(_bkLowSpace){_bkKeep=2;_dayKeep=2;_pruneAutoBackups();_pruneDailyBackups();}
+    if(_bkLowSpace||wasLow)primeRecentMedia(true);
+  }catch(e){}
+  return _quotaInfo;
+}
+// Ask the browser not to evict our offline data under storage pressure (best effort).
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}catch(e){}
+async function renderPhoneStorage(){
+  const el=document.getElementById('phoneStorageStatus');if(!el)return;
+  const st=_lsStatus;
+  let h=st?(st.ok?`Offline copy: <strong>${st.kept}</strong> of <strong>${st.total}</strong> report(s), ${(st.chars/1048576).toFixed(2)} MB of ~${(_LS_BUDGET_CHARS/1048576).toFixed(1)} MB${st.stripped?` · ${st.stripped} inline photo/signature(s) left in the cloud`:''}`:'<span style="color:var(--er)">⚠ Offline copy disabled — browser storage refused. Working online only.</span>'):'Offline copy: not written yet.';
+  let mb=0;Object.values(_mediaSizes).forEach(v=>mb+=v||0);
+  h+=`<br>Offline media cache: ${(mb/1048576).toFixed(1)} MB (max ${Math.round(_MEDIA_MAX_BYTES*_mediaCapFactor/1048576)} MB) · Auto-backups kept: ${_bkKeep} recent + ${_dayKeep} daily`;
+  const q=await _checkDeviceQuota();
+  if(q&&q.quota)h+=`<br>This site uses ${(q.usage/1048576).toFixed(1)} MB of ${(q.quota/1048576).toFixed(0)} MB the browser allows${_bkLowSpace?' — <span style="color:var(--wn)">low space: caches reduced automatically</span>':''}`;
+  if(document.getElementById('phoneStorageStatus'))el.innerHTML=h;
+}
 async function listAutoBackups(){
   const out=[];
   for(const k of await _bkKeys()){try{const v=await _idbGet(k);if(v)out.push({key:k,ts:v.ts,reportCount:v.reportCount,jobCount:v.jobCount,nR:v.nR,daily:false});}catch(e){}}
@@ -7340,6 +8435,7 @@ function saveSeedData(){
       const slim=JSON.parse(JSON.stringify(DB));let stripped=0;
       (slim.reports||[]).forEach(r=>{if(Array.isArray(r.photos)&&r.photos.length){stripped+=r.photos.length;r.photos=[];}if(r.signatureEng){delete r.signatureEng;stripped++;}if(r.signatureCust){delete r.signatureCust;stripped++;}});
       (slim.jobs||[]).forEach(j=>{if(Array.isArray(j.photos)&&j.photos.length){stripped+=j.photos.length;j.photos=[];}});
+      (slim.partsStock||[]).forEach(s=>{if(s&&Array.isArray(s.photos)){const keep=s.photos.filter(p=>p&&p.url);stripped+=s.photos.length-keep.length;s.photos=keep;}});
       const slimPayload=JSON.stringify({data:slim,savedAt:new Date().toISOString(),slim:true});
       const slimMB=(slimPayload.length/1024/1024).toFixed(2);
       if(!confirm(`⚠ IndexedDB unavailable & data too large for localStorage (${sizeMB} MB).\n\nSave SLIM version (${slimMB} MB) without photos & signatures? ${stripped} image(s) excluded.`)){toast('Seed save cancelled.','info');return;}
@@ -7357,8 +8453,7 @@ function loadSeedData(){
   if(!confirm('Load seed data? This will REPLACE your current data.'))return;
   _loadSeedPayload().then(seed=>{
     if(!seed||!seed.data){toast('Seed data missing or corrupt.','error');return;}
-    DB=JSON.parse(JSON.stringify(seed.data));
-    saveDB();refreshPage();
+    _applyFullRestore(JSON.parse(JSON.stringify(seed.data)));refreshPage();
     toast(seed.slim?'Slim seed loaded (photos/signatures were not included).':'Full seed loaded with images.','success');
   }).catch(e=>toast('Failed to load seed: '+e.message,'error'));
 }
@@ -7381,7 +8476,7 @@ function resetAllData(){
     _loadSeedPayload().then(seed=>{
       if(!seed||!seed.data)throw new Error('seed missing');
       DB=JSON.parse(JSON.stringify(seed.data));
-      localStorage.setItem('ocrm4',JSON.stringify(DB));
+      _saveLocal();
       if(USE_FB&&fbDB)fbDB.ref('octoCRM_v4').set(DB).then(()=>location.reload()).catch(()=>location.reload());
       else location.reload();
     }).catch(()=>toast('Seed restore failed.','error'));
@@ -7402,6 +8497,7 @@ tryAutoLogin();
 // Rebuild the offline media cache (recent reports' photos/signatures) so they
 // display even with no network; re-prime when connectivity returns.
 loadCachedMediaFromIDB();
+setTimeout(()=>{try{_checkDeviceQuota();}catch(e){}},3000);
 window.addEventListener('online',()=>{try{primeRecentMedia(true);}catch(e){}});
 // Auto-schedule PM jobs 2 weeks before due
 setTimeout(()=>{try{autoSchedulePM();}catch(e){console.warn('autoSchedulePM err',e);}},800);
