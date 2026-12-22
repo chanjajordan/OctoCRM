@@ -256,6 +256,20 @@ select.fc{appearance:none;-webkit-appearance:none;background-image:url("data:ima
 .mob-nav{display:none;position:fixed;bottom:0;left:0;right:0;z-index:150;background:rgba(255,255,255,.92);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);border-top:1px solid var(--bdr);padding:6px 0;padding-bottom:max(6px,env(safe-area-inset-bottom,6px))}
 .mob-nav-inner{display:flex;justify-content:space-around;align-items:center;max-width:500px;margin:0 auto}
 .mob-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 6px;border-radius:var(--r);cursor:pointer;color:var(--t3);font-size:10.5px;font-weight:600;background:none;border:none;font-family:inherit;min-width:54px;min-height:50px;appearance:none;outline:none;transition:all var(--tr)}
+.inv-gh{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 16px;cursor:pointer;background:var(--bg2);border-top:1px solid var(--bdr);font-weight:700}
+.inv-gh.sub{background:transparent;min-height:44px;padding-left:28px;font-size:var(--fs-sm)}
+.inv-gh:focus-visible,.inv-row:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.inv-gh .bd{white-space:nowrap}
+.inv-ar{width:12px;color:var(--t3)}.inv-gn{flex:1;min-width:0}.inv-gc{color:var(--t3);font-weight:600}
+.inv-row{display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--bdr);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 55px}
+.inv-row:active{background:var(--bg2)}
+.inv-rt{flex:1;min-width:0}.inv-rs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-rn{font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.inv-rs{font-size:var(--fs-xs);color:var(--t3);margin-top:1px}
+.inv-rq{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}.inv-rq small{color:var(--t3);font-size:11px}
+.inv-sc,#invCatChips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}#invCatChips{margin-top:8px}.inv-sc>*,#invCatChips>*{flex:none;white-space:nowrap}
+.inv-fl{display:flex;gap:8px;margin-top:8px;align-items:center}.inv-fl select{flex:1;min-width:0;max-width:260px}.inv-fl .btn{flex:none}
+.inv-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;margin-bottom:12px}.inv-st>.tw{padding:10px 12px}
+@media(max-width:600px){.inv-st>.tw{padding:8px}.inv-st>.tw>div:first-child{font-size:11px!important;line-height:1.2;min-height:2.4em}.inv-st>.tw>div:last-child{font-size:18px!important}}
 .mob-tab:active{color:var(--ac);background:var(--acs);transform:scale(.96)}.mob-tab.active{color:var(--ac)}
 .mob-tab svg{width:22px;height:22px;pointer-events:none;stroke:currentColor;fill:none;stroke-width:2}
 .sb-overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:199;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}.sb-overlay.show{display:block}
@@ -1188,7 +1202,7 @@ function canEdit(){return CUR_USER&&(CUR_USER.role==='admin'||CUR_USER.role==='m
 // database rules don't know about roles, same as for the original roles).
 const ROLE_LABELS={admin:'Administrator',manager:'Manager',technician:'Technician',storeman:'Storeman',accounts:'Accounts',sales:'Sales'};
 const ROLE_PAGES={
-  storeman:['findstock','inventory','parts'],
+  storeman:['findstock','inventory'],
   accounts:['dashboard','reports','customers','machines','jobs','calendar','po-import','inventory','findstock'],
   sales:['dashboard','customers','machines','jobs','calendar','findstock','inventory']
 };
@@ -1196,6 +1210,10 @@ function _role(){return (CUR_USER&&CUR_USER.role)||'';}
 function _canSee(p){const l=ROLE_PAGES[_role()];return !l||l.includes(p);}
 function _homePage(){const l=ROLE_PAGES[_role()];return !l||l.includes('dashboard')?'dashboard':l[0];}
 function canStockEdit(){return canEdit()||_role()==='storeman';}            // add/edit items, warehouses, suppliers
+// Storemen handle machines only: every stock list, count, search and stocktake
+// they see goes through _stockVis(). DB.partsStock itself stays complete.
+function _canSeeParts(){return _role()!=='storeman';}
+function _stockVis(){const a=(DB.partsStock||[]).filter(Boolean);return _canSeeParts()?a:a.filter(s=>s.kind==='machine');}
 function canStockQty(){return !!CUR_USER&&!['accounts','sales'].includes(_role());} // +/-, move, take out/put in
 function canReserve(){return !!CUR_USER&&_role()!=='accounts';}
 function canSeeCost(){return canEdit()||_role()==='accounts';}
@@ -4470,7 +4488,7 @@ function openMachineModal(data){
     <input class="fc" id="mCatCustom" placeholder="Type new category..." style="display:none;margin-top:6px">
     </div>
     ${_swHTML('m',d.swOpts,_isSW(d.category))}
-    <div class="fr"><div class="fg"><label>Serial Number</label><input class="fc" id="mSr" value="${E(d.serial||'')}" ${d.serial?'readonly style="background:var(--bdr)"':''}></div><div class="fg"><label>Model</label><input class="fc" id="mMd" value="${E(d.model||'')}"></div></div>
+    <div class="fr"><div class="fg"><label>Serial Number</label><input class="fc" id="mSr" value="${E(d.serial||'')}" ${d.serial?'readonly style="background:var(--bdr)"':''}></div><div class="fg"><label>Model</label><select class="fc" id="mMd" onchange="_mMdPick()"></select><input class="fc" id="mMdNew" placeholder="Type model…" autocomplete="off" style="display:none;margin-top:6px"></div></div>
     <div class="fg"><label>Customer</label><select class="fc" id="mCu" onchange="onMachineCustChange()"><option value="">— Select —</option>${cs.map(c=>`<option${c.name===d.customer?' selected':''}>${E(c.name)}</option>`).join('')}</select></div>
     <div class="fg"><label>Location / Address</label><input class="fc" id="mLo" value="${E(d.location||'')}"></div>
     <div class="fr"><div class="fg"><label>Install Date</label><input class="fc" type="date" id="mDt" value="${E(d.installDate||'')}"></div><div class="fg"><label>Warranty</label><input class="fc" id="mWr" value="${E(d.warranty||'12 months')}"></div></div>
@@ -4479,8 +4497,61 @@ function openMachineModal(data){
     <div class="fg"><label>Last PM Date (manual) <span style="font-weight:400;color:var(--t3);font-size:11px">— used only if this machine has no PM service report yet</span></label><input class="fc" type="date" id="mLastPM" value="${E(d.lastPMManual||'')}"></div>
     ${d.serial?(()=>{const lp=_lastPMDate(d.serial);const ls=_lastServiceDate(d.serial);return `<div style="font-size:11px;color:var(--t3);margin:-4px 0 4px">From reports — Last PM: <b>${lp?E(fmtDMY(lp)):'none'}</b> · Last Service: <b>${ls?E(fmtDMY(ls)):'none'}</b>${lp?' (a PM report exists, so the manual date above is ignored)':''}</div>`;})():''}
   `,`<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveMachine()">Save</button>`);
+  _mMdFill(d.model||'');
   // Category custom toggle
-  setTimeout(()=>{const cs=document.getElementById('mCat');if(!cs)return;cs.onchange=function(){_swToggle('m',this.value);const ci=document.getElementById('mCatCustom');if(!ci)return;if(this.value==='__other__'){ci.style.display='';ci.focus();}else{ci.style.display='none';}};const cc=document.getElementById('mCatCustom');if(cc)cc.oninput=function(){_swToggle('m',this.value);};},50);
+  setTimeout(()=>{const cs=document.getElementById('mCat');if(!cs)return;cs.onchange=function(){_swToggle('m',this.value);const ci=document.getElementById('mCatCustom');if(!ci)return;if(this.value==='__other__'){ci.style.display='';ci.focus();}else{ci.style.display='none';}_mMdFill();};const cc=document.getElementById('mCatCustom');if(cc){cc.oninput=function(){_swToggle('m',this.value);};cc.onchange=function(){_mMdFill();};}},50);
+}
+// --- Model dropdown of the machine form: the models in use for the chosen category ---
+// Built from live data: the Machine list (and report history), machines in stock,
+// and models that so far only have a part list. → [{name, cats:Set, n, parts}]
+function _machModels(){
+  const by={};
+  const get=n=>{n=String(n||'').trim();const k=_modelKey(n);return k?(by[k]||(by[k]={names:{},cats:new Set(),n:0,parts:0,pc:{}})):null;};
+  const nm=(g,n)=>{n=String(n).trim();g.names[n]=(g.names[n]||0)+1;};
+  getAllMachinesDB().forEach(m=>{const g=get(m.model);if(!g)return;nm(g,m.model);g.n++;const c=(m.category||'').trim();if(c)g.cats.add(c);});
+  const stock=(DB.partsStock||[]).filter(Boolean);
+  stock.filter(x=>x.kind==='machine').forEach(x=>{const n=x.sku||x.name,g=get(n);if(!g)return;if(!Object.keys(g.names).length)nm(g,n);const c=(x.category||'').trim();if(c&&!g.n)g.cats.add(c);});
+  stock.filter(x=>x.kind!=='machine').forEach(x=>_fitsList(x).forEach((n,i)=>{const g=get(n);if(!g)return;g.parts++;if(!g.n&&!g.names[n])nm(g,n);const c=(x.category||'').trim();if(c)g.pc[c]=(g.pc[c]||0)+(i?1:1000);}));
+  return Object.values(by).map(g=>{
+    const name=Object.entries(g.names).sort((a,b)=>b[1]-a[1])[0][0];
+    const fx=_cmFixed(name);if(fx)g.cats.add(_cmSpell(_CAT_FIXED[fx]));
+    if(!g.cats.size){const c=_cmTarget(name).cat||(Object.entries(g.pc).sort((a,b)=>b[1]-a[1])[0]||[])[0];if(c)g.cats.add(c);}
+    return {name,cats:g.cats,n:g.n,parts:g.parts};
+  }).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+}
+function _mCatNow(){const v=document.getElementById('mCat')?.value||'';return v==='__other__'?(document.getElementById('mCatCustom')?.value||'').trim():v;}
+let _mMdOrig='',_mMdList=[];
+// Fill the dropdown. Pass the machine's model when the form opens; no argument = category changed.
+function _mMdFill(orig){
+  const sel=document.getElementById('mMd'),inp=document.getElementById('mMdNew');if(!sel)return;
+  const first=orig!==undefined;if(first){_mMdOrig=orig;_mMdList=_machModels();}
+  if(!first&&sel.value==='__new'&&inp.value.trim())return;   // keep what was typed
+  const want=first?orig:(sel.value==='__new'?'':sel.value);
+  const cat=_mCatNow(),ck=c=>_modelKey(c).replace(/s$/,'');
+  const o=(v,l)=>`<option value="${E(v)}">${E(l||v)}</option>`,lab=m=>m.name+(!m.n&&m.parts?' (part list)':'');
+  const inCat=cat?_mMdList.filter(m=>[...m.cats].some(c=>ck(c)===ck(cat))):[];
+  const noCat=_mMdList.filter(m=>!m.cats.size);
+  let shown=[],body='';
+  const group=(t,ms)=>{if(ms.length){shown.push(...ms.map(m=>m.name));body+=`<optgroup label="${E(t)}">${ms.map(m=>o(m.name,lab(m))).join('')}</optgroup>`;}};
+  if(inCat.length){group(cat,inCat);group('No category yet',noCat);}
+  else group(cat?'No models in this category yet. All models':'All models',_mMdList);
+  const cur=_mMdOrig&&!shown.includes(_mMdOrig)?`<optgroup label="Current model">${o(_mMdOrig)}</optgroup>`:'';
+  sel.innerHTML='<option value="">— Select model —</option><option value="__new">✏ Type another model…</option>'+cur+body;
+  sel.value=want&&(shown.includes(want)||want===_mMdOrig)?want:_mMdOrig;
+  if(!_mMdList.length&&!_mMdOrig)sel.value='__new';
+  _mMdPick(true);
+}
+function _mMdPick(quiet){
+  const sel=document.getElementById('mMd'),inp=document.getElementById('mMdNew');
+  const own=sel.value==='__new';inp.style.display=own?'':'none';if(own&&!quiet)inp.focus();
+}
+function _mMdVal(){
+  const sel=document.getElementById('mMd');if(sel.value!=='__new')return sel.value.trim();
+  const v=document.getElementById('mMdNew').value.trim();
+  // New machine: a model typed in another spelling joins the existing one.
+  // (When editing, the typed spelling is kept so a name can be corrected.)
+  if(document.getElementById('eMSerial')?.value)return v;
+  const k=_modelKey(v),ex=k&&_mMdList.find(m=>_modelKey(m.name)===k);return ex?ex.name:v;
 }
 
 // Auto-fill the machine's Location/Address from the selected customer (only if empty).
@@ -4685,6 +4756,17 @@ function cascadeSerialChange(oldSerial,newSerial){
   return changed;
 }
 
+// A machine's model was changed: its reports and jobs follow, otherwise the old
+// model would show up again as a second machine built from the report history.
+function _cascadeModelChange(serial,from,to,changed){
+  if(!serial||!from||!to||from===to)return;
+  const hit=x=>x&&x.serial===serial&&(x.model||'')===from;
+  (DB.reports||[]).forEach(r=>{if(!r)return;let ch=false;
+    [r,...(Array.isArray(r.machines)?r.machines:[]),...(Array.isArray(r.checklists)?r.checklists:[]),r.checklist].forEach(x=>{if(hit(x)){x.model=to;ch=true;}});
+    if(ch)changed.set(r.id,r);});
+  (DB.jobs||[]).forEach(j=>{if(j&&j.machine===serial&&(j.model||'')===from)j.model=to;});
+}
+
 function saveMachine(){
   const origSerial=document.getElementById('eMSerial')?.value||'';
   const origModel=document.getElementById('eMModel')?.value||'';
@@ -4693,7 +4775,7 @@ function saveMachine(){
   const category=(catSel==='__other__'&&catCustom)?catCustom:(catSel||'');
   const d={
     serial:document.getElementById('mSr').value.trim(),
-    model:document.getElementById('mMd').value.trim(),
+    model:_mMdVal(),
     customer:document.getElementById('mCu').value,
     location:document.getElementById('mLo').value.trim(),
     installDate:document.getElementById('mDt').value,
@@ -4709,13 +4791,12 @@ function saveMachine(){
   if(!d.model){toast('Model required.','error');return;}
   
   if(!Array.isArray(DB.machines))DB.machines=[];
-  
+  const changedReports=new Map(); // id -> report (dedupe)
   if(origSerial){
     // Editing existing — identity is (serial, model). Serial is read-only in the
     // edit form, so only the model (and other fields) can change here.
     const i=DB.machines.findIndex(m=>mSame(m,origSerial,origModel));
     if(i>=0){
-      const changedReports=new Map(); // id -> report (dedupe)
       // Block a collision with a DIFFERENT existing machine sharing serial+model.
       if((origSerial!==d.serial||origModel!==d.model)&&DB.machines.some((m,idx)=>idx!==i&&mSame(m,d.serial,d.model))){
         toast('A machine with that serial + model already exists.','error');return;
@@ -4724,6 +4805,7 @@ function saveMachine(){
       if(origSerial!==d.serial){
         cascadeSerialChange(origSerial,d.serial).forEach(r=>changedReports.set(r.id,r));
       }
+      _cascadeModelChange(d.serial,origModel,d.model,changedReports);
       // If customer changed, update the link on this machine's reports too
       // (match serial AND model; blank model → any same-serial report).
       const oldCust=DB.machines[i].customer;
@@ -4732,10 +4814,8 @@ function saveMachine(){
         DB.jobs.forEach(j=>{if(j.machine===d.serial&&j.customer===oldCust)j.customer=d.customer;});
       }
       DB.machines[i]={...DB.machines[i],...d};
-      // Persist any reports whose serial/customer we just rewrote — saveDB()
-      // below only writes non-report keys, so report edits would be lost on sync.
-      changedReports.forEach(r=>_upsertReportAtomic(r));
     }else{
+      _cascadeModelChange(d.serial,origModel,d.model,changedReports);
       d.id=DB.nM++;DB.machines.push(d);
     }
   }else{
@@ -4744,7 +4824,11 @@ function saveMachine(){
     d.id=DB.nM++;DB.machines.push(d);
   }
   _unblockMachine(d.serial,d.model);   // a re-added machine must not stay hidden by a stale delete-block
-  saveDB();closeModal();renderMachines();
+  saveDB();
+  // saveDB() doesn't write reports: send the ones rewritten above (serial, model or
+  // customer), after it, because a report write reloads DB from the cloud copy.
+  changedReports.forEach(r=>_upsertReportAtomic(r,true));
+  closeModal();renderMachines();
   // Also refresh customers page so machine counts stay accurate
   if(document.getElementById('customersContent'))renderCusts();
   toast('Machine saved.','success');
@@ -4836,7 +4920,7 @@ async function _figStore(fid,data){
   throw new Error('no-cloud');
 }
 function importPartPics(){
-  if(!canStockEdit()){toast('Only admin, manager or storeman can load part pictures.','error');return;}
+  if(!canEdit()){toast('Only admins and managers can load part pictures.','error');return;}
   const file=document.getElementById('figFile').files[0];if(!file){toast('Choose the part pictures .json file.','error');return;}
   if(USE_FB&&!_cloudSynced){toast('Still connecting to the cloud. Try again in a moment.','error');return;}
   const st=document.getElementById('figStatus');const say=t=>{if(st)st.textContent=t;};
@@ -5167,7 +5251,7 @@ function renderUsers(){
   if(!canManageUsers()){document.getElementById('usersContent').innerHTML='<div class="es"><p>Admin access required.</p></div>';return;}
   document.getElementById('usersContent').innerHTML=`<div class="tw"><div class="th"><h3>User Management</h3><button class="btn btn-p btn-sm" onclick="openUserModal()">+ Add User</button></div>${DB.users.map(u=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">${E(u.name)}</span><span class="bd bd-${u.role==='admin'?'er':u.role==='manager'?'ac':ROLE_PAGES[u.role]?'wn':'ok'}">${E(ROLE_LABELS[u.role]||u.role)}</span></div><div class="rpt-card-row"><span class="rc-label">Username</span><span class="rc-val">${E(u.username)}</span></div><div class="rpt-card-actions"><button class="btn btn-sm btn-s" onclick="editUser(${u.id})">Edit</button>${u.id!==CUR_USER.id?`<button class="btn btn-sm btn-d" onclick="delUser(${u.id})">Remove</button>`:''}</div></div>`).join('')}</div>`;
 }
-function openUserModal(data){const d=data||{};openModal(d.name?'Edit User':'Add User',`<input type="hidden" id="eUId" value="${d.id||''}"><div class="fg"><label>Full Name</label><input class="fc" id="uNm" value="${E(d.name||'')}"></div><div class="fr"><div class="fg"><label>Username</label><input class="fc" id="uUn" value="${E(d.username||'')}" autocomplete="off"></div><div class="fg"><label>Password</label><input class="fc" type="text" id="uPw" value="${E(d.password||'')}" autocomplete="off"></div></div><div class="fg"><label>Role</label><select class="fc" id="uRl"><option value="admin"${d.role==='admin'?' selected':''}>Admin — Full access</option><option value="manager"${d.role==='manager'?' selected':''}>Manager — Create & edit, no user mgmt</option><option value="technician"${d.role==='technician'?' selected':''}>Technician — View & update status only</option><option value="storeman"${d.role==='storeman'?' selected':''}>Storeman — Find Stock, inventory, stocktake</option><option value="accounts"${d.role==='accounts'?' selected':''}>Accounts — To Bill, PO, view reports & customers</option><option value="sales"${d.role==='sales'?' selected':''}>Sales — View customers, machines & stock; reserve stock</option></select></div>`,`<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveUser()">Save</button>`);}
+function openUserModal(data){const d=data||{};openModal(d.name?'Edit User':'Add User',`<input type="hidden" id="eUId" value="${d.id||''}"><div class="fg"><label>Full Name</label><input class="fc" id="uNm" value="${E(d.name||'')}"></div><div class="fr"><div class="fg"><label>Username</label><input class="fc" id="uUn" value="${E(d.username||'')}" autocomplete="off"></div><div class="fg"><label>Password</label><input class="fc" type="text" id="uPw" value="${E(d.password||'')}" autocomplete="off"></div></div><div class="fg"><label>Role</label><select class="fc" id="uRl"><option value="admin"${d.role==='admin'?' selected':''}>Admin — Full access</option><option value="manager"${d.role==='manager'?' selected':''}>Manager — Create & edit, no user mgmt</option><option value="technician"${d.role==='technician'?' selected':''}>Technician — View & update status only</option><option value="storeman"${d.role==='storeman'?' selected':''}>Storeman — machines only: Find Stock, inventory, stocktake</option><option value="accounts"${d.role==='accounts'?' selected':''}>Accounts — To Bill, PO, view reports & customers</option><option value="sales"${d.role==='sales'?' selected':''}>Sales — View customers, machines & stock; reserve stock</option></select></div>`,`<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveUser()">Save</button>`);}
 function editUser(id){const u=DB.users.find(x=>x.id===id);if(u)openUserModal(u);}
 function saveUser(){const eidEl=document.getElementById('eUId');const eid=eidEl?eidEl.value:'';const d={name:document.getElementById('uNm').value.trim(),username:document.getElementById('uUn').value.trim(),password:document.getElementById('uPw').value,role:document.getElementById('uRl').value};if(!d.name||!d.username||!d.password){toast('All fields required.','error');return;}if(eid&&eid!==''){const i=DB.users.findIndex(u=>u.id===parseInt(eid));if(i>=0)DB.users[i]={...DB.users[i],...d};}else{d.id=DB.nU++;DB.users.push(d);}saveDB();closeModal();renderUsers();toast('User saved.','success');}
 function delUser(id){if(!confirm('Remove user?'))return;DB.users=DB.users.filter(u=>u.id!==id);saveDB();renderUsers();toast('Removed.','info');}
@@ -6174,16 +6258,17 @@ function _whFind(n){const k=_whKey(n);if(!k)return null;const ws=DB.warehouses||
   return ws.find(x=>(x.name||'').trim().toLowerCase()===String(n).trim().toLowerCase())||ws.find(x=>_whKey(x.name)===k)||null;}
 function _whName(id){const w=(DB.warehouses||[]).find(x=>x.id===id);return w?w.name:'';}
 function _supOf(id){return (DB.suppliers||[]).find(x=>x.id===id)||null;}
-function _invThumb(s){const p=(s.photos||[]).find(Boolean);const src=p?photoSrc(p):'';
-  if(!src&&_figOf(s))return `<div style="flex-shrink:0;border-radius:10px;overflow:hidden;border:1px solid var(--bdr)">${_figThumb(s,56,56)}</div>`;
-  return `<div style="width:56px;height:56px;border-radius:10px;background:var(--bg2);flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--bdr)">${src?`<img src="${src}" loading="lazy" style="width:100%;height:100%;object-fit:cover" alt="">`:(s.kind==='machine'?'🏭':'🔩')}</div>`;}
+function _invThumb(s,z=56){const p=(s.photos||[]).find(Boolean);const src=p?photoSrc(p):'';
+  if(!src&&_figOf(s))return `<div style="flex-shrink:0;border-radius:10px;overflow:hidden;border:1px solid var(--bdr)">${_figThumb(s,z,z)}</div>`;
+  return `<div style="width:${z}px;height:${z}px;border-radius:10px;background:var(--bg2);flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--bdr)">${src?`<img src="${src}" loading="lazy" style="width:100%;height:100%;object-fit:cover" alt="">`:(s.kind==='machine'?'🏭':'🔩')}</div>`;}
 
 function renderInventory(){
   const el=document.getElementById('inventoryContent');if(!el)return;
   if(!Array.isArray(DB.partsStock))DB.partsStock=[];
   if(!Array.isArray(DB.warehouses))DB.warehouses=[];
   if(!Array.isArray(DB.suppliers))DB.suppliers=[];
-  const items=DB.partsStock.filter(Boolean);
+  if(!_canSeeParts()){if(invKind==='part'||invKind==='catalog')invKind='all';invFitF='';}
+  const items=_stockVis();
   const low=items.filter(_invIsLow).length;
   const machines=items.filter(s=>s.kind==='machine').reduce((n,s)=>n+(s.qty||0),0);
   const parts=items.filter(s=>s.kind!=='machine').reduce((n,s)=>n+(s.qty||0),0);
@@ -6191,30 +6276,30 @@ function renderInventory(){
   el.innerHTML=`
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 style="font-size:var(--fs-xl)">Warehouse Inventory</h2>
-      ${canStockEdit()?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-s btn-sm" onclick="showPage('findstock')">🔎 Find Stock</button><button class="btn btn-s btn-sm" onclick="openModelNames()">🏷 Model names</button><button class="btn btn-p btn-sm" onclick="openInvForm()">+ Add item</button></div>`:''}
+      ${canStockEdit()?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-s btn-sm" onclick="showPage('findstock')">🔎 Find Stock</button>${canEdit()?'<button class="btn btn-s btn-sm" onclick="openCatMatch()">🧭 Match categories</button><button class="btn btn-s btn-sm" onclick="openModelNames()">🏷 Model names</button>':''}<button class="btn btn-p btn-sm" onclick="openInvForm()">+ Add item</button></div>`:''}
     </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px">
-      <div class="tw" style="padding:12px 14px;margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Machines in stock</div><div style="font-size:22px;font-weight:800">${machines}</div></div>
-      <div class="tw" style="padding:12px 14px;margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Spare parts (units)</div><div style="font-size:22px;font-weight:800">${parts}</div></div>
-      <div class="tw" style="padding:12px 14px;margin:0;cursor:pointer" onclick="invTab='items';invKind='low';invCatF='all';renderInventory()"><div style="font-size:var(--fs-xs);color:var(--t3)">Low stock</div><div style="font-size:22px;font-weight:800;color:${low?'var(--er)':'var(--ok)'}">${low}</div></div>
-      <div class="tw" style="padding:12px 14px;margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Warehouses</div><div style="font-size:22px;font-weight:800">${DB.warehouses.length}</div></div>
+    <div class="inv-st">
+      <div class="tw" style="margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Machines in stock</div><div style="font-size:22px;font-weight:800">${machines}</div></div>
+      ${_canSeeParts()?`<div class="tw" style="margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Spare parts (units)</div><div style="font-size:22px;font-weight:800">${parts}</div></div>`:''}
+      <div class="tw" style="margin:0;cursor:pointer" onclick="invTab='items';invKind='low';invCatF='all';renderInventory()"><div style="font-size:var(--fs-xs);color:var(--t3)">Low stock</div><div style="font-size:22px;font-weight:800;color:${low?'var(--er)':'var(--ok)'}">${low}</div></div>
+      <div class="tw" style="margin:0"><div style="font-size:var(--fs-xs);color:var(--t3)">Warehouses</div><div style="font-size:22px;font-weight:800">${DB.warehouses.length}</div></div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${chip('items','📦 Items')}${chip('stocktake',_stDraft()?'📋 Stocktake •':'📋 Stocktake')}${chip('warehouses','🏬 Warehouses')}${chip('suppliers','🚚 Suppliers')}</div>
+    <div class="inv-sc" style="margin-bottom:14px">${chip('items','📦 Items')}${chip('stocktake',_stDraft()?'📋 Stocktake •':'📋 Stocktake')}${chip('warehouses','🏬 Warehouses')}${chip('suppliers','🚚 Suppliers')}</div>
     <div id="invTabBody">${invTab==='warehouses'?_invWhHTML():invTab==='suppliers'?_invSupHTML():invTab==='stocktake'?_stHTML():_invItemsShell()}</div>`;
   if(invTab==='items')renderInvList();
   if(invTab==='stocktake')_stRenderList();
 }
 // Category chips with counts, like the Machine list.
 function _invCatChips(){
-  const cnt={};(DB.partsStock||[]).filter(Boolean).forEach(s=>{const c=_invCatOf(s);cnt[c]=(cnt[c]||0)+1;});
+  const cnt={};_stockVis().forEach(s=>{const c=_invCatOf(s);cnt[c]=(cnt[c]||0)+1;});
   const cats=Object.keys(cnt).sort(_invCatSort);window._invCats=cats;
   if(invCatF!=='all'&&!cnt[invCatF])invCatF='all';
-  const total=(DB.partsStock||[]).filter(Boolean).length;
-  return `<span style="width:100%;font-size:var(--fs-xs);font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.5px">Category</span><button class="fc-chip${invCatF==='all'?' active':''}" onclick="_invSetCat(-1)">All categories (${total})</button>`+cats.map((c,i)=>`<button class="fc-chip${invCatF===c?' active':''}" onclick="_invSetCat(${i})">${E(c)} (${cnt[c]})</button>`).join('');
+  const total=_stockVis().length;
+  return `<button class="fc-chip${invCatF==='all'?' active':''}" onclick="_invSetCat(-1)">All categories (${total})</button>`+cats.map((c,i)=>`<button class="fc-chip${invCatF===c?' active':''}" onclick="_invSetCat(${i})">${E(c)} (${cnt[c]})</button>`).join('');
 }
 // Category dropdown for the item form: machine categories + any used in stock, plus "+ New category…".
 function _invCatOptions(sel){
-  const set=new Set(getMachineCategories());(DB.partsStock||[]).forEach(s=>{const c=String((s&&s.category)||'').trim();if(c)set.add(c);});
+  const set=new Set(getMachineCategories());_stockVis().forEach(s=>{const c=String((s&&s.category)||'').trim();if(c)set.add(c);});
   if(sel)set.add(sel);
   const cats=[...set].sort((a,b)=>a.localeCompare(b));
   return `<option value="">— Select —</option>`+cats.map(c=>`<option${c===sel?' selected':''}>${E(c)}</option>`).join('')+`<option value="__new">+ New category…</option>`;
@@ -6228,12 +6313,12 @@ function _invCatVal(){
   const s=document.getElementById('invCat');if(!s)return'';
   return s.value==='__new'?(document.getElementById('invCatNew').value||'').trim():s.value;
 }
-function _invSetCat(i){invCatF=i<0?'all':(window._invCats||[])[i]||'all';const b=document.getElementById('invCatChips');if(b)b.innerHTML=_invCatChips();renderInvList();}
+function _invSetCat(i){invCatF=i<0?'all':(window._invCats||[])[i]||'all';if(i>=0)_invOpen[invCatF]=true;const b=document.getElementById('invCatChips');if(b){const x=b.scrollLeft;b.innerHTML=_invCatChips();b.scrollLeft=x;}renderInvList();}
 let invFitF='';
 // Bulk "Keep as spare" for a machine model's part list.
 let _spSel=null;
 function openSpareBulk(){
-  if(!canStockEdit())return;
+  if(!canStockEdit()||!_canSeeParts())return;
   const md=invFitF;const q=(invQ||'').trim().toLowerCase();
   const list=(DB.partsStock||[]).filter(s=>s&&s.kind!=='machine'&&(!md||_fitsModel(s,md))&&(!q||[s.name,s.sku,s.aliases].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{numeric:true}));
@@ -6256,13 +6341,15 @@ function _invItemsShell(){
   const k=(v,l)=>`<button class="fc-chip${invKind===v?' active':''}" onclick="invKind='${v}';renderInvList();document.querySelectorAll('[data-invk]').forEach(b=>b.classList.toggle('active',b.dataset.invk==='${v}'))" data-invk="${v}">${l}</button>`;
   return `<div class="tw" style="padding:12px 14px">
     <input class="fc" id="invSrch" type="search" placeholder="Search name, part no., serial, location, supplier…" value="${E(invQ)}" oninput="invQ=this.value;renderInvList()" style="margin-bottom:10px">
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      ${k('all','All')}${k('machine','Machines')}${k('part','Spare parts')}${k('instock','In stock')}${k('low','⚠ Low stock')}${(DB.partsStock||[]).some(x=>x&&x.spare===false)?k('catalog','Part list only'):''}
-      ${canStockEdit()?'<button class="btn btn-sm btn-s" onclick="openSpareBulk()" title="Choose which parts you keep as spare">✔ Keep as spare…</button>':''}
-      ${(()=>{const ms=_partModels();return ms.length?`<select class="fc" style="max-width:200px;padding:6px 10px" onchange="invFitF=this.value;renderInvList()"><option value="">All machine models</option>${ms.map(m=>`<option value="${E(m.name)}"${invFitF===m.name?' selected':''}>Fits ${E(m.name)} (${m.n})</option>`).join('')}</select>`:'';})()}
-      <select class="fc" style="max-width:200px;padding:6px 10px" onchange="invWh=this.value;renderInvList()"><option value="">All warehouses</option>${(DB.warehouses||[]).map(w=>`<option value="${w.id}"${String(invWh)===String(w.id)?' selected':''}>${E(w.name)}</option>`).join('')}</select>
+    <div class="inv-sc">
+      ${k('all','All')}${_canSeeParts()?k('machine','Machines')+k('part','Spare parts'):''}${k('instock','In stock')}${k('low','⚠ Low stock')}${_stockVis().some(x=>x.kind!=='machine'&&x.spare===false)?k('catalog','Part list only'):''}
+      ${canStockEdit()&&_canSeeParts()?'<button class="btn btn-sm btn-s" onclick="openSpareBulk()" title="Choose which parts you keep as spare">✔ Keep as spare…</button>':''}
+      </div>
+      <div class="inv-fl">
+      ${(()=>{const ms=_partModels();return ms.length?`<select class="fc" style="padding:6px 10px" onchange="invFitF=this.value;renderInvList()"><option value="">All machine models</option>${ms.map(m=>`<option value="${E(m.name)}"${invFitF===m.name?' selected':''}>Fits ${E(m.name)} (${m.n})</option>`).join('')}</select>`:'';})()}
+      <select class="fc" style="padding:6px 10px" onchange="invWh=this.value;renderInvList()"><option value="">All warehouses</option>${(DB.warehouses||[]).map(w=>`<option value="${w.id}"${String(invWh)===String(w.id)?' selected':''}>${E(w.name)}</option>`).join('')}</select>
     </div>
-    <div id="invCatChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${_invCatChips()}</div></div>
+    <div id="invCatChips">${_invCatChips()}</div></div>
     <div class="tw" id="invList"></div>`;
 }
 // Sub-group inside a category: '' for machines (listed first), else the first
@@ -6272,7 +6359,7 @@ function _invGrpSort(a,b){if(a===b)return 0;if(!a)return -1;if(!b)return 1;if(a=
 function renderInvList(){
   const box=document.getElementById('invList');if(!box)return;
   const q=invQ.trim().toLowerCase();
-  let list=(DB.partsStock||[]).filter(Boolean).filter(s=>{
+  let list=_stockVis().filter(s=>{
     if(invKind==='machine'&&s.kind!=='machine')return false;
     if(invKind==='part'&&s.kind==='machine')return false;
     if(invKind==='low'&&!_invIsLow(s))return false;
@@ -6286,41 +6373,44 @@ function renderInvList(){
     const sup=_supOf(s.supplierId);
     return [s.name,s.aliases,s.sku,s.serial,s.brand,s.category,s.compatible,s.location,_invSpot(s),s.notes,s.po,_whName(s.warehouseId),sup&&sup.name,..._swList(s.swOpts)].join(' ').toLowerCase().includes(q);
   }).sort((a,b)=>_invCatSort(_invCatOf(a),_invCatOf(b))||_invGrpSort(_invGrpOf(a),_invGrpOf(b))||(a.name||'').localeCompare(b.name||''));
-  if(!list.length){box.innerHTML=`<div class="es" style="padding:24px"><p>${(DB.partsStock||[]).length?'No items match.':'No items yet. Tap “+ Add item” to add a machine or spare part.'}</p></div>`;return;}
-  let lastCat=null,lastGrp=null;
-  box.innerHTML=`<div class="th"><h3>${list.length} item${list.length===1?'':'s'}${invCatF!=='all'?' · '+E(invCatF):''}</h3></div>`+list.map(s=>{
-    const cat=_invCatOf(s);
-    const head=cat!==lastCat?(()=>{lastCat=cat;const n=list.filter(x=>_invCatOf(x)===cat).length;return `<div style="padding:8px 16px;background:var(--bg2);font-size:var(--fs-xs);font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between"><span>${E(cat)}</span><span>${n}</span></div>`;})():'';
-    if(head)lastGrp=null;
-    // Within a category, parts are split by the machine model they fit.
-    const grp=_invGrpOf(s);
-    const sub=grp!==lastGrp?(()=>{lastGrp=grp;if(!grp)return '';const n=list.filter(x=>_invCatOf(x)===cat&&_invGrpOf(x)===grp).length;return `<div style="padding:6px 16px 6px 24px;border-left:4px solid var(--pri,#2563eb);background:var(--card);font-size:var(--fs-sm);font-weight:700;color:var(--t1)">${E(grp)} <span style="color:var(--t3);font-weight:600">(${n})</span></div>`;})():'';
-    const lowB=_invIsLow(s);const sup=_supOf(s.supplierId);
-    const where=[_whName(s.warehouseId),_invSpot(s)].filter(Boolean).join(' · ');
-    return head+sub+`<div class="rpt-card" style="cursor:pointer" onclick="openInvView(${s.id})">
-      <div style="display:flex;gap:12px;align-items:flex-start">
-        ${_invThumb(s)}
-        <div style="flex:1;min-width:0">
-          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-            <div style="font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis">${E(s.name)}</div>
-            <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><span class="bd ${lowB?'bd-er':'bd-ok'}" style="white-space:nowrap">${s.qty||0} ${E(s.unit||'pcs')}</span>${_invReserved(s)?`<span class="bd bd-wn" style="white-space:nowrap;font-size:10px">${_invReserved(s)} reserved · ${_invFree(s)} free</span>`:''}</span>
-          </div>
-          <div style="font-size:var(--fs-xs);color:var(--t3);margin-top:2px">${s.kind==='machine'?'Machine':s.spare===false?'<span style="color:var(--t3)">Part list only</span>':'Spare part'}${s.sku?' · '+E(s.sku):''}${s.serial?' · S/N '+E(s.serial):''}${s.sellPrice!=null&&s.sellPrice!==''?' · <b>'+E(_money(s.currency,s.sellPrice))+'</b>':''}${lowB?' · <span style="color:var(--er);font-weight:700">LOW</span>':''}${s.status&&s.status!=='In stock'?' · '+E(s.status):''}</div>
-          ${_swList(s.swOpts).length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${_swChips(s.swOpts)}</div>`:''}
-          <div style="font-size:var(--fs-sm);color:var(--t2);margin-top:2px">${where?'📍 '+E(where):'<span style="color:var(--t3)">No location set</span>'}${sup?' · 🚚 '+E(sup.name):''}</div>
-        </div>
-      </div>
-      ${_invCanMove()?`<div class="rpt-card-actions" style="margin-top:10px" onclick="event.stopPropagation()">
-        <button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},-1,'Issued')" aria-label="Remove one">−1</button>
-        <button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},1,'Received')" aria-label="Add one">+1</button>
-        <button class="btn btn-sm btn-s" onclick="openInvMove(${s.id})">± Qty</button>
-        ${canStockEdit()?`<button class="btn btn-sm btn-s" onclick="openInvForm(${s.id})">Edit</button>`:''}
-      </div>`:''}
-    </div>`;
+  if(!list.length){box.innerHTML=`<div class="es" style="padding:24px"><p>${_stockVis().length?'No items match.':'No items yet. Tap “+ Add item” to add a machine'+(_canSeeParts()?' or spare part.':'.')}</p></div>`;return;}
+  // Collapsed groups: category → machines, then parts by the model they fit.
+  // Only open groups are drawn, so a long part list stays quick.
+  const auto=_invAuto=!!q||invKind==='low'||list.length<=12;
+  if(q!==_invOpenFor){_invOpenQ={};_invOpenFor=q;}
+  const st=auto?_invOpenQ:_invOpen;_invGK=[];
+  const cats=[];list.forEach(s=>{
+    const c=_invCatOf(s),g=_invGrpOf(s);let C=cats[cats.length-1];if(!C||C.name!==c)cats.push(C={name:c,n:0,low:0,grps:[]});
+    let G=C.grps[C.grps.length-1];if(!G||G.name!==g)C.grps.push(G={name:g,items:[],low:0});
+    const l=_invIsLow(s)?1:0;G.items.push(s);G.low+=l;C.low+=l;C.n++;});
+  const isOpen=(k,def)=>st[k]!==undefined?st[k]:def;
+  const head=(k,open,label,n,low,sub)=>{const x=_invGK.push({k,open})-1;
+    return `<button class="inv-gh${sub?' sub':''}" aria-expanded="${open}" onclick="_invToggle(${x})"><span class="inv-ar">${open?'▾':'▸'}</span><span class="inv-gn">${E(label)}</span>${low?`<span class="bd bd-er">${low} low</span>`:''}<span class="inv-gc">${n}</span></button>`;};
+  const rows=(k,items)=>{const max=isOpen(k+'|all',false)?Infinity:60;
+    return items.slice(0,max).map(_invRow).join('')+(items.length>max?`<button class="inv-gh sub" onclick="_invToggle(${_invGK.push({k:k+'|all',open:false})-1})"><span class="inv-gn" style="color:var(--ac)">Show all ${items.length}</span></button>`:'');};
+  const body=cats.map(C=>{
+    const ck=C.name,co=isOpen(ck,auto||cats.length===1);
+    return head(ck,co,C.name,C.n,C.low)+(co?C.grps.map(G=>{
+      const gk=ck+'|'+G.name;if(!G.name)return rows(gk,G.items);   // machines: straight under the category
+      const go=isOpen(gk,auto||C.grps.length===1);
+      return head(gk,go,G.name,G.items.length,G.low,true)+(go?rows(gk,G.items):'');}).join(''):'');
   }).join('');
+  const anyOpen=_invGK.some(x=>x.open);
+  box.innerHTML=`<div class="th" style="flex-direction:row;align-items:center;justify-content:space-between"><h3>${list.length} item${list.length===1?'':'s'}${invCatF!=='all'?' · '+E(invCatF):''}</h3>${anyOpen?'<button class="btn btn-sm btn-s" style="width:auto;flex:none" onclick="_invCloseAll()">Close all</button>':''}</div>`+body;
+}
+// Open/closed groups: _invOpen while browsing, _invOpenQ while searching (starts fresh each search).
+let _invOpen={},_invOpenQ={},_invOpenFor='',_invGK=[],_invAuto=false;
+function _invToggle(i){const g=_invGK[i];if(!g)return;(_invAuto?_invOpenQ:_invOpen)[g.k]=!g.open;renderInvList();}
+function _invCloseAll(){const st=_invAuto?_invOpenQ:_invOpen;_invGK.forEach(g=>{st[g.k]=false;});renderInvList();}
+// One short line per item; everything else is in the item's own screen.
+function _invRow(s){
+  const low=_invIsLow(s),res=_invReserved(s),where=[_whName(s.warehouseId),_invSpot(s)].filter(Boolean).join(' · ');
+  return `<div class="inv-row" role="button" tabindex="0" onclick="openInvView(${s.id})" onkeydown="if(event.key==='Enter')openInvView(${s.id})">${_invThumb(s,40)}
+    <div class="inv-rt"><div class="inv-rn">${E(s.name)}</div><div class="inv-rs">${[s.status&&s.status!=='In stock'&&E(s.status),s.sku&&E(s.sku),...(s.kind==='machine'?_swList(s.swOpts).map(E):[]),where?'📍 '+E(where):'No location'].filter(Boolean).join(' · ')}</div></div>
+    <span class="inv-rq"><span class="bd ${low?'bd-er':(s.qty||0)>0?'bd-ok':''}">${s.qty||0} ${E(s.unit||'pcs')}</span>${res?`<small>${_invFree(s)} free</small>`:''}</span></div>`;
 }
 function openInvView(id){
-  const s=(DB.partsStock||[]).find(x=>x.id===id);if(!s)return;
+  const s=_stockVis().find(x=>x.id===id);if(!s)return;
   const sup=_supOf(s.supplierId);
   const row=(l,v)=>v?`<div class="rpt-card-row"><span class="rc-label">${l}</span><span class="rc-val" style="max-width:65%;text-align:right">${v}</span></div>`:'';
   const photos=(s.photos||[]).filter(Boolean);
@@ -6358,19 +6448,19 @@ function openInvMove(id){
 let _invPhotos=[];
 function openInvForm(id){
   if(!canStockEdit())return;
-  const s=id?(DB.partsStock||[]).find(x=>x.id===id):null;const d=s||{kind:'part',qty:1,unit:'pcs',condition:'New',status:'In stock',currency:'SGD'};
+  const s=id?(DB.partsStock||[]).find(x=>x.id===id):null;const d=s||{kind:_canSeeParts()?'part':'machine',qty:1,unit:'pcs',condition:'New',status:'In stock',currency:'SGD'};
   _invPhotos=JSON.parse(JSON.stringify((d.photos||[]).filter(Boolean)));
   const opt=(arr,v)=>arr.map(o=>`<option${o===v?' selected':''}>${E(o)}</option>`).join('');
   const whOpts=`<option value="">— Select —</option>`+(DB.warehouses||[]).map(w=>`<option value="${w.id}"${d.warehouseId===w.id?' selected':''}>${E(w.name)}</option>`).join('')+`<option value="__new">+ New warehouse…</option>`;
   const supOpts=`<option value="">— None —</option>`+(DB.suppliers||[]).map(x=>`<option value="${x.id}"${d.supplierId===x.id?' selected':''}>${E(x.name)}</option>`).join('')+`<option value="__new">+ New supplier…</option>`;
   openModal(s?'Edit item':'Add item',`
     <input type="hidden" id="invId" value="${s?s.id:''}">
-    <div class="fg"><label>Type</label><select class="fc" id="invKind"><option value="machine"${d.kind==='machine'?' selected':''}>Machine</option><option value="part"${d.kind!=='machine'?' selected':''}>Spare part</option></select><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:var(--fs-sm)"><input type="checkbox" id="invSpare"${d.spare===false?'':' checked'} style="width:20px;height:20px"> Keep as spare (shows in Stocktake, Low Stock and Find Stock)</label></div>
+    <div class="fg"><label>Type</label><select class="fc" id="invKind"><option value="machine"${d.kind==='machine'?' selected':''}>Machine</option>${_canSeeParts()||d.kind!=='machine'?`<option value="part"${d.kind!=='machine'?' selected':''}>Spare part</option>`:''}</select><label style="display:${_canSeeParts()?'flex':'none'};gap:8px;align-items:center;margin-top:8px;font-size:var(--fs-sm)"><input type="checkbox" id="invSpare"${d.spare===false?'':' checked'} style="width:20px;height:20px"> Keep as spare (shows in Stocktake, Low Stock and Find Stock)</label></div>
     <div class="fg"><label>Name *</label><input class="fc" id="invNm" value="${E(d.name||'')}" placeholder="e.g. ET200PPS strapping machine / Heater element"></div>
     <div class="fr"><div class="fg"><label>Part / model no.</label><input class="fc" id="invSku" value="${E(d.sku||'')}"></div><div class="fg"><label>Serial no. <span style="font-weight:400;color:var(--t3)">(optional)</span></label><input class="fc" id="invSer" value="${E(d.serial||'')}" placeholder="Blank = record at delivery"></div></div>
     <div class="fr"><div class="fg"><label>Brand</label><input class="fc" id="invBr" value="${E(d.brand||'')}"></div><div class="fg"><label>Category</label><select class="fc" id="invCat" onchange="_invCatChange(this)">${_invCatOptions(d.category)}</select><input class="fc" id="invCatNew" placeholder="Type new category…" style="display:none;margin-top:6px" oninput="_swToggle('inv',this.value)"></div></div>
     ${_swHTML('inv',d.swOpts,_isSW(d.category),true)}
-    <div class="fg"><label>Fits machines (models)</label><input class="fc" id="invFit" value="${E(d.compatible||'')}" placeholder="e.g. ET300PPS, ET2200PPS"></div>
+    <div class="fg"${_canSeeParts()?'':' style="display:none"'}><label>Fits machines (models)</label><input class="fc" id="invFit" value="${E(d.compatible||'')}" placeholder="e.g. ET300PPS, ET2200PPS"></div>
     <div class="fr"><div class="fg"><label>Warehouse</label><select class="fc" id="invWhSel" onchange="if(this.value==='__new')_invQuickWh(this)">${whOpts}</select></div><div class="fg"><label>Rack / area</label><input class="fc" id="invLoc" value="${E(d.location||'')}" placeholder="e.g. A-03 or Parts room"></div></div>
     <div class="fr"><div class="fg"><label>Cupboard (optional)</label><input class="fc" id="invCb" value="${E(d.cupboard||'')}" placeholder="e.g. C2"></div><div class="fg"><label>Shelf level (optional)</label><input class="fc" id="invSh" value="${E(d.shelf||'')}" placeholder="e.g. 3 (counting from the bottom)"></div></div>
     <div class="fr"><div class="fg"><label>Quantity</label><input class="fc" type="number" inputmode="numeric" min="0" id="invQty" value="${d.qty||0}"></div><div class="fg"><label>Unit</label><input class="fc" id="invUnit" value="${E(d.unit||'pcs')}"></div></div>
@@ -6458,7 +6548,7 @@ function delInvItem(id){
 // --- Warehouses & suppliers ---
 function _invWhHTML(){
   const ws=(DB.warehouses||[]);
-  const cnt=id=>(DB.partsStock||[]).filter(s=>s&&s.warehouseId===id).length;
+  const cnt=id=>_stockVis().filter(s=>s.warehouseId===id).length;
   return `<div class="tw"><div class="th"><h3>Warehouses (${ws.length})</h3>${canStockEdit()?'<button class="btn btn-p btn-sm" onclick="openWhForm()">+ Add</button>':''}</div>
     ${ws.length?ws.map(w=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">🏬 ${E(w.name)}</span><span class="bd">${cnt(w.id)} item(s)</span></div>
       ${w.address?`<div style="font-size:var(--fs-sm);color:var(--t2)">${E(w.address)}</div>`:''}${w.notes?`<div style="font-size:var(--fs-xs);color:var(--t3)">${E(w.notes)}</div>`:''}
@@ -6487,7 +6577,7 @@ function delWh(id){
 }
 function _invSupHTML(){
   const ss=(DB.suppliers||[]);
-  const cnt=id=>(DB.partsStock||[]).filter(s=>s&&s.supplierId===id).length;
+  const cnt=id=>_stockVis().filter(s=>s.supplierId===id).length;
   return `<div class="tw"><div class="th"><h3>Suppliers (${ss.length})</h3>${canStockEdit()?'<button class="btn btn-p btn-sm" onclick="openSupForm()">+ Add</button>':''}</div>
     ${ss.length?ss.map(x=>`<div class="rpt-card"><div class="rpt-card-top"><span style="font-weight:700">🚚 ${E(x.name)}</span><span class="bd">${cnt(x.id)} item(s)</span></div>
       <div style="font-size:var(--fs-sm);color:var(--t2)">${[x.contact,x.phone,x.email].filter(Boolean).map(E).join(' · ')}</div>${x.address?`<div style="font-size:var(--fs-xs);color:var(--t3)">${E(x.address)}</div>`:''}
@@ -6672,6 +6762,97 @@ function _modelUsage(){
   return u;
 }
 function _mnTotal(c){return c.machines+c.reports+c.jobs+c.pos+c.stock;}
+// ===== MATCH STOCK CATEGORIES TO THE MACHINE LIST =====
+// The Machine list decides the category: each stock model is looked up there and
+// its parts/stock take that machine's category. Nothing changes until "Apply".
+// These models were fixed by the owner, whatever the list says.
+const _CAT_FIXED={air3:'Air Bag Machines',pak300:'Air Bag Machines',xpad:'Paper Machines'};
+const _CM_GENERIC=new Set(['machine','machines','battery','strapping','tool','tools','airbag','air','bag','stretch','wrapping','wrapper','sealing','system','systems','the','with','and','for']);
+// "X-Pad" / "XPAD MACHINE" → xpad, "AIR3 - Airbag Machine" → air3
+function _cmCode(n){return String(n||'').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t&&!_CM_GENERIC.has(t)).join('')||(/^air\W*3\b/i.test(String(n||''))?'air3':'');}
+// The longer code may add letters ("xpad"/"xpadplus") but not digits ("ort200"/"ort2000").
+function _cmExtends(long,short){return long.startsWith(short)&&!/^\d/.test(long.slice(short.length));}
+function _cmFixed(n){const c=/^air\W*3\b/i.test(String(n||''))?'air3':_cmCode(n);return c&&Object.keys(_CAT_FIXED).find(k=>_cmExtends(c,k))||'';}
+// Use the spelling already in the Machine list, e.g. "Air Bag Machine".
+function _cmSpell(cat){
+  const k=x=>_modelKey(x).replace(/s$/,'');
+  const m=(DB.machines||[]).find(x=>x&&x.category&&k(x.category)===k(cat));return m?m.category.trim():cat;
+}
+let _cmIdx=null,_cmIdxFor=null,_cmIdxN=-1;
+function _cmLive(){   // model key → {name,code,n,cats:{category:count}}
+  if(_cmIdx&&_cmIdxFor===DB.machines&&_cmIdxN===(DB.machines||[]).length)return _cmIdx;
+  const by={};
+  (DB.machines||[]).forEach(m=>{const k=_modelKey(m&&m.model);if(!k)return;const g=by[k]||(by[k]={name:m.model,code:_cmCode(m.model),n:0,cats:{}});g.n++;const c=(m.category||'').trim();if(c)g.cats[c]=(g.cats[c]||0)+1;});
+  _cmIdx=by;_cmIdxFor=DB.machines;_cmIdxN=(DB.machines||[]).length;return by;
+}
+// → {cat, how:'fixed'|'exact'|'close'|'', via, n, mixed}
+function _cmTarget(name){
+  const none={cat:'',how:'',via:'',n:0,mixed:false};if(!name)return none;
+  const fx=_cmFixed(name);if(fx)return {cat:_cmSpell(_CAT_FIXED[fx]),how:'fixed',via:'',n:0,mixed:false};
+  const top=(gs,how)=>{
+    const c={};let n=0;gs.forEach(g=>{n+=g.n;Object.entries(g.cats).forEach(([k,v])=>{c[k]=(c[k]||0)+v;});});
+    const e=Object.entries(c).sort((a,b)=>b[1]-a[1]);
+    return e.length?{cat:e[0][0],how,via:gs.map(g=>g.name).join(', '),n,mixed:e.length>1}:null;
+  };
+  const live=_cmLive(),ex=live[_modelKey(name)];
+  if(ex){const r=top([ex],'exact');if(r)return r;}
+  const code=_cmCode(name);if(code.length<4)return none;
+  const all=Object.values(live).filter(g=>g.code.length>=4),same=all.filter(g=>g.code===code);
+  const near=same.length?same:all.filter(g=>_cmExtends(g.code,code)||_cmExtends(code,g.code));
+  return (near.length&&top(near,'close'))||none;
+}
+let _cmRows=[];
+function _cmModelOf(x){return x.kind==='machine'?(x.name||''):(_fitsList(x)[0]||'');}
+function _cmBuild(){
+  _cmIdx=null;const by={};
+  const get=n=>{const k=_modelKey(n);return k?(by[k]||(by[k]={key:k,name:n,parts:0,stock:0,mach:0,cats:{}})):null;};
+  (DB.partsStock||[]).forEach(x=>{const g=x&&get(_cmModelOf(x));if(!g)return;x.kind==='machine'?g.stock++:g.parts++;const c=_invCatOf(x);g.cats[c]=(g.cats[c]||0)+1;});
+  // Machines of the fixed models are moved too if they sit elsewhere.
+  (DB.machines||[]).forEach(m=>{if(!m||!_cmFixed(m.model))return;const g=get(m.model);g.mach++;const c=(m.category||'').trim()||'Uncategorized';g.cats[c]=(g.cats[c]||0)+1;});
+  return Object.values(by).map(g=>{const t=_cmTarget(g.name);return Object.assign(g,{t,change:t.cat?Object.entries(g.cats).reduce((n,[c,v])=>n+(c===t.cat?0:v),0):0});}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+}
+function openCatMatch(){
+  if(!canEdit()||!canStockEdit()){toast('Only an admin or manager can do this.','error');return;}
+  if(USE_FB&&!_cloudSynced){toast('Still connecting to the cloud. Try again in a moment.','error');return;}
+  _cmRows=_cmBuild();
+  const live=[...new Set((DB.machines||[]).map(m=>((m&&m.category)||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const pl=(n,w)=>n?`${n} ${w}${n===1?'':'s'}`:'';
+  const what=g=>[pl(g.parts,'part'),pl(g.stock,'stock item'),pl(g.mach,'machine')].filter(Boolean).join(' · ');
+  const card=(g,b)=>`<div style="border:1px solid var(--bdr);border-radius:10px;padding:10px 12px;margin-bottom:8px"><div style="font-weight:700">${E(g.name)}</div><div style="font-size:12px;color:var(--t3);margin:2px 0 6px">${what(g)} · now in ${Object.keys(g.cats).map(E).join(', ')}</div>${b}</div>`;
+  const why=t=>t.how==='fixed'?'Set by your instruction.':t.how==='exact'?`From ${pl(t.n,'machine')} in your Machine list${t.mixed?'. They are in more than one category, so this is the most common one':''}.`:`Closest model in your Machine list: ${E(t.via)}. Untick if that is wrong.`;
+  const h=t=>`<div style="font-weight:700;margin:12px 0 8px">${t}</div>`;
+  const ch=[],no=[],ok=[];_cmRows.forEach((g,i)=>(g.t.cat?(g.change?ch:ok):no).push([g,i]));
+  openModal('🧭 Match categories',`<p style="font-size:var(--fs-sm);color:var(--t2)">Puts stock in the same category as its machine in your Machine list. Only the category changes. Quantities, prices, spare ticks and pictures stay the same.</p>
+    ${ch.length?h('Will change')+ch.map(([g,i])=>card(g,`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="cmChk" data-i="${i}" checked onchange="_cmCount()"><span>Move to <b>${E(g.t.cat)}</b></span></label><div style="font-size:12px;color:var(--t3);margin-top:4px">${why(g.t)}</div>`)).join(''):''}
+    ${no.length?h('No matching machine. Please choose')+no.map(([g,i])=>card(g,`<select class="fc cmSel" data-i="${i}" onchange="_cmCount()"><option value="">Leave as it is</option>${live.map(c=>`<option>${E(c)}</option>`).join('')}</select>`)).join(''):''}
+    ${ok.length?h('Already right')+`<p style="font-size:var(--fs-sm);color:var(--t2)">${ok.map(([g])=>E(g.name)+' ('+E(g.t.cat)+')').join(', ')}</p>`:''}
+    ${_cmRows.length?'':'<p>No stock with a machine model yet.</p>'}`,
+    `<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="cmBtn" onclick="saveCatMatch()">Apply</button>`);
+  _cmCount();
+}
+function _cmPicks(){
+  const o={};
+  document.querySelectorAll('.cmChk').forEach(c=>{if(c.checked){const g=_cmRows[+c.dataset.i];o[g.key]=g.t.cat;}});
+  document.querySelectorAll('.cmSel').forEach(c=>{if(c.value)o[_cmRows[+c.dataset.i].key]=c.value;});
+  return o;
+}
+function _cmCount(){
+  const o=_cmPicks();let n=0;
+  _cmRows.forEach(g=>{if(o[g.key])Object.entries(g.cats).forEach(([c,v])=>{if(c!==o[g.key])n+=v;});});
+  const b=document.getElementById('cmBtn');if(b){b.textContent=n?`Apply to ${n} item${n===1?'':'s'}`:'Nothing to change';b.disabled=!n;}
+}
+function saveCatMatch(){
+  if(!canEdit()||!canStockEdit())return;
+  const o=_cmPicks(),reps=[];let n=0,nm=0;
+  (DB.partsStock||[]).forEach(x=>{if(!x)return;const to=o[_modelKey(_cmModelOf(x))];if(to&&_invCatOf(x)!==to){x.category=to;n++;}});
+  (DB.machines||[]).forEach(m=>{if(!m||!_cmFixed(m.model))return;const to=o[_modelKey(m.model)];if(to&&(m.category||'').trim()!==to){m.category=to;nm++;}});
+  // Keep the category tag on those machines' jobs and reports in step.
+  const tag=r=>{const to=r&&r.machineCategory&&_cmFixed(r.model)&&o[_modelKey(r.model)];if(to&&r.machineCategory!==to){r.machineCategory=to;return true;}return false;};
+  (DB.jobs||[]).forEach(tag);(DB.reports||[]).forEach(r=>{if(tag(r))reps.push(r);});
+  saveDB();reps.forEach(r=>_upsertReportAtomic(r,true));
+  closeModal();invCatF='all';renderInventory();
+  toast(`Categories updated: ${n} stock item(s)${nm?`, ${nm} machine(s)`:''}.`,'success');
+}
 function openModelNames(){
   if(!canEdit()){toast('Only managers and admins can rename models.','error');return;}
   _mnSel=new Set();
@@ -6827,19 +7008,21 @@ function _stSave(d){try{localStorage.setItem(_ST_KEY,JSON.stringify(d));}catch(e
 // "Fits machines" (compatible) holds one or more models: "TP-601, TP-202; ET200".
 function _fitsList(s){const seen=new Set();return String((s&&s.compatible)||'').split(/[,;\n\/|]+/).map(x=>x.trim()).filter(x=>{const k=_modelKey(x);if(!x||!k||seen.has(k))return false;seen.add(k);return true;});}
 function _fitsModel(s,m){const k=_modelKey(m);return !!k&&_fitsList(s).some(x=>_modelKey(x)===k);}
-function _partModels(){const by={};(DB.partsStock||[]).forEach(s=>{if(!s||s.kind==='machine')return;_fitsList(s).forEach(m=>{const k=_modelKey(m);if(!by[k])by[k]={name:m,n:0};by[k].n++;});});
+function _partModels(){const by={};_stockVis().forEach(s=>{if(s.kind==='machine')return;_fitsList(s).forEach(m=>{const k=_modelKey(m);if(!by[k])by[k]={name:m,n:0};by[k].n++;});});
   return Object.values(by).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));}
 function _stItems(d){
-  return (DB.partsStock||[]).filter(s=>s&&_invKept(s)&&(!d.wh||String(s.warehouseId)===String(d.wh))&&(!d.md||(s.kind!=='machine'&&_fitsModel(s,d.md))))
+  return _stockVis().filter(s=>_invKept(s)&&(!d.wh||String(s.warehouseId)===String(d.wh))&&(!d.md||(s.kind!=='machine'&&_fitsModel(s,d.md))))
     .sort((a,b)=>_invSpotKey(a).localeCompare(_invSpotKey(b),undefined,{numeric:true})||(a.name||'').localeCompare(b.name||''));
 }
 function _stHTML(){
   const d=_stDraft();
-  const past=(DB.stocktakes||[]).slice().reverse().slice(0,10);
+  // Part counts in past stocktakes are left out for users who only handle machines.
+  const _pt=_canSeeParts()?null:new Set((DB.partsStock||[]).filter(x=>x&&x.kind!=='machine').map(x=>String(x.id)));
+  const past=(DB.stocktakes||[]).filter(p=>p&&(!_pt||!p.md)).map(p=>_pt?{...p,diffs:_arr(p.diffs).filter(x=>!_pt.has(String(x.itemId)))}:p).reverse().slice(0,10);
   if(!d){
     return `<div class="tw" style="padding:16px">
       <h3 style="margin-bottom:6px">Start a stocktake</h3>
-      <p style="color:var(--t2);margin-bottom:12px">You get a checklist of every item, sorted by rack/bin location. Tap ✓ if the shelf matches, or enter what you actually count. Nothing changes until you review and confirm at the end. Your counts are kept on this phone if you close the app.</p>
+      <p style="color:var(--t2);margin-bottom:12px">You get a checklist of every ${_canSeeParts()?'item':'machine'}, sorted by rack/bin location. Tap ✓ if the shelf matches, or enter what you actually count. Nothing changes until you review and confirm at the end. Your counts are kept on this phone if you close the app.</p>
       <div class="fg"><label>Warehouse</label><select class="fc" id="stWh"><option value="">All warehouses</option>${(DB.warehouses||[]).map(w=>`<option value="${w.id}">${E(w.name)}</option>`).join('')}</select></div>
       ${(()=>{const ms=_partModels();return ms.length?`<div class="fg"><label>Machine model (optional)</label><select class="fc" id="stMd"><option value="">All items</option>${ms.map(m=>`<option value="${E(m.name)}">Spare parts for ${E(m.name)} (${(DB.partsStock||[]).filter(x=>x&&x.kind!=='machine'&&_invKept(x)&&_fitsModel(x,m.name)).length})</option>`).join('')}</select><div style="font-size:var(--fs-xs);color:var(--t3);margin-top:4px">Count only the parts that fit one model. Parts shared by several models appear under each of them.</div></div>`:'';})()}
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p" onclick="stStart()">▶ Start stocktake</button><button class="btn btn-s" onclick="stSheet(document.getElementById('stWh').value,document.getElementById('stMd')?.value||'')">⬇ Count sheet (CSV)</button></div>
@@ -7112,7 +7295,7 @@ function _fsPhoto(s,h){const p=(s.photos||[]).find(Boolean);const src=p?photoSrc
   return src?`<img src="${src}" loading="lazy" alt="" style="width:100%;height:${h}px;object-fit:cover;display:block">`:`<div style="height:${h}px;display:flex;align-items:center;justify-content:center;font-size:${Math.round(h/2.4)}px;background:var(--bg2)">${s.kind==='machine'?'🏭':'🔩'}</div>`;}
 function renderFindStock(){
   const el=document.getElementById('findstockContent');if(!el)return;
-  if(_fsItem&&(DB.partsStock||[]).some(x=>x&&x.id===_fsItem))return _fsRenderItem();
+  if(_fsItem&&_stockVis().some(x=>x.id===_fsItem))return _fsRenderItem();
   _fsItem=null;
   el.innerHTML=`<div style="max-width:720px;margin:0 auto">
     <input class="fc" id="fsQ" type="search" placeholder="🔎 What are you looking for?" value="${E(_fsQ)}" oninput="_fsQ=this.value;_fsRenderGrid()" style="font-size:20px;padding:16px 18px;border-radius:16px;margin-bottom:14px">
@@ -7121,7 +7304,7 @@ function renderFindStock(){
 }
 function _fsRenderGrid(){
   const g=document.getElementById('fsGrid');if(!g)return;
-  const all=(DB.partsStock||[]).filter(_invKept);
+  const all=_stockVis().filter(_invKept);
   const tile=(inner,click)=>`<button onclick="${click}" style="all:unset;cursor:pointer;display:block;border-radius:16px;overflow:hidden;background:var(--card,#fff);border:1px solid var(--bdr);box-shadow:0 1px 3px rgba(0,0,0,.06)">${inner}</button>`;
   if(_fsQ.trim()){
     const hits=all.map(s=>({s,sc:_fsScore(s,_fsQ)})).filter(x=>x.sc).sort((a,b)=>b.sc-a.sc||(a.s.name||'').localeCompare(b.s.name||'')).map(x=>x.s);
@@ -8713,7 +8896,8 @@ function importCSV(){
             if(existing&&f.compatible!==undefined&&!obj.id){f.compatible=_fitsList({compatible:[existing.compatible,f.compatible].filter(Boolean).join(', ')}).join(', ');}
             if(existing&&!obj.id&&f.name&&existing.name&&f.name.toLowerCase()!==existing.name.toLowerCase()){const al=new Set(String(existing.aliases||'').split(/[,;]/).map(x=>x.trim()).filter(Boolean));al.add(f.name);if(f.aliases)String(f.aliases).split(/[,;]/).map(x=>x.trim()).filter(Boolean).forEach(x=>al.add(x));f.aliases=[...al].join(', ');delete f.name;}
             if(existing){const dq=(f.qty!==undefined)?f.qty-(existing.qty||0):0;Object.assign(existing,f);if(dq)_invHist(existing,dq,'CSV import');updated++;}
-            else{const cid=String(obj.id||'').trim();const it=Object.assign({id:/^\d+$/.test(cid)?Number(cid):_newStockId(),kind:'part',qty:0,reorderAt:0,unit:'pcs',photos:[],history:[]},f);_invHist(it,it.qty,'CSV import');DB.partsStock.push(it);added++;}
+            else{if(!f.category){const m=_cmTarget(f.kind==='machine'?f.name:(_fitsList(f)[0]||''));if(m.cat)f.category=m.cat;}   // no category given → take it from the Machine list
+              const cid=String(obj.id||'').trim();const it=Object.assign({id:/^\d+$/.test(cid)?Number(cid):_newStockId(),kind:'part',qty:0,reorderAt:0,unit:'pcs',photos:[],history:[]},f);_invHist(it,it.qty,'CSV import');DB.partsStock.push(it);added++;}
             break;
           }
           case 'warehouses':{
