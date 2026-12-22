@@ -268,6 +268,7 @@ select.fc{appearance:none;-webkit-appearance:none;background-image:url("data:ima
 .rsp-top,#rsPickHint{display:flex;justify-content:space-between;align-items:center;gap:10px}#rsPickHint{font-size:var(--fs-sm);color:var(--t2)}.rsp-top .btn,#rsPickHint .btn{flex:none;width:auto}
 #rsPickList{flex:1;overflow-y:auto;border-top:1px solid var(--bdr)}
 .rsp-row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:9px 4px;border-bottom:1px solid var(--bdr);cursor:pointer}.rsp-row:active{background:var(--bg2)}.rsp-row:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.inv-gs{display:block;font-size:var(--fs-xs);font-weight:500;color:var(--t3);margin-top:1px}.inv-cd{font-size:11px;padding:1px 7px;margin-right:6px}
 .inv-ar{width:12px;color:var(--t3)}.inv-gn{flex:1;min-width:0}.inv-gc{color:var(--t3);font-weight:600}
 .inv-row{display:flex;align-items:center;gap:10px;padding:7px 16px;border-top:1px solid var(--bdr);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 55px}
 .inv-row:active{background:var(--bg2)}.inv-row.on{background:var(--acs)}
@@ -1067,7 +1068,7 @@ window.addEventListener('unhandledrejection',e=>{const r=e.reason;if(CUR_USER&&_
 window.addEventListener('error',e=>{if(CUR_USER&&_cloudSynced&&e.error&&/saveDB|_sendChanges|_txn/.test(e.error.stack||''))_saveProblem(e.error);});
 // Devices left open keep running the file they started with. The newest file marks
 // its number in the cloud, so older ones (from this version on) can say so.
-const APP_BUILD=2026122212;
+const APP_BUILD=2026122213;
 function _checkBuild(d,first){
   if((d.appBuild||0)>APP_BUILD)_bar('old','A newer version of OctoCRM is in use. Please close this page and open it again.');
   else if(first&&(d.appBuild||0)<APP_BUILD)setTimeout(()=>{fbDB.ref('octoCRM_v4/appBuild').set(APP_BUILD).catch(()=>{});},0);
@@ -6596,22 +6597,22 @@ function renderInvList(){
     if(invCatF!=='all'&&_invCatOf(s)!==invCatF)return false;
     if(!q)return true;
     const sup=_supOf(s.supplierId);
-    return [s.name,s.aliases,s.sku,s.serial,s.brand,s.category,s.compatible,s.location,_invSpot(s),s.notes,s.po,_whName(s.warehouseId),sup&&sup.name,..._swList(s.swOpts)].join(' ').toLowerCase().includes(q);
-  }).sort((a,b)=>_invCatSort(_invCatOf(a),_invCatOf(b))||_invGrpSort(_invGrpOf(a),_invGrpOf(b))||(a.name||'').localeCompare(b.name||''));
+    return [s.name,s.aliases,s.sku,s.serial,s.brand,s.category,s.compatible,s.location,_invSpot(s),s.notes,s.po,_whName(s.warehouseId),sup&&sup.name,_condOf(s),..._swList(s.swOpts)].join(' ').toLowerCase().includes(q);
+  }).sort((a,b)=>_invCatSort(_invCatOf(a),_invCatOf(b))||_invGrpSort(_invGrpOf(a),_invGrpOf(b))||(a.name||'').localeCompare(b.name||'')||_condOf(a).localeCompare(_condOf(b)));
   if(!list.length){box.innerHTML=`<div class="es" style="padding:24px"><p>${_stockVis().length?'No items match.':'No items yet. Tap “+ Add item” to add a machine'+(_canSeeParts()?' or spare part.':'.')}</p></div>`;return;}
   // Collapsed groups: category → machines, then parts by the model they fit.
   // Only open groups are drawn, so a long part list stays quick.
   const auto=_invAuto=!!q||invKind==='low'||list.length<=12;
   if(q!==_invOpenFor){_invOpenQ={};_invOpenFor=q;}
   _invGK=[];
-  const body=_groupHTML(list,{cat:_invCatOf,grp:_invGrpOf,warn:_invIsLow,warnTxt:'low',row:_invRow,st:auto?_invOpenQ:_invOpen,auto,gk:_invGK,toggle:'_invToggle'});
+  const body=_groupHTML(list,{cat:_invCatOf,grp:_invGrpOf,warn:_invIsLow,warnTxt:'low',sum:_condSum,row:_invRow,st:auto?_invOpenQ:_invOpen,auto,gk:_invGK,toggle:'_invToggle'});
   const anyOpen=_invGK.some(x=>x.open);
   box.innerHTML=`<div class="th" style="flex-direction:row;align-items:center;justify-content:space-between"><h3>${list.length} item${list.length===1?'':'s'}${invCatF!=='all'?' · '+E(invCatF):''}</h3>${anyOpen?'<button class="btn btn-sm btn-s" style="width:auto;flex:none" onclick="_invCloseAll()">Close all</button>':''}</div>`+body;
 }
 // Collapsible list used by the inventory and the Machine list: category → sub-group
 // → short rows. `list` must be sorted by category, then sub-group. Sub-group '' = its
 // rows sit straight under the category. o.st remembers what is open, o.gk what each
-// button toggles.
+// button toggles. o.sum (optional) gives a small second line for a category.
 function _groupHTML(list,o){
   const cats=[];list.forEach(s=>{
     const c=o.cat(s),g=o.grp(s);let C=cats[cats.length-1];if(!C||C.name!==c)cats.push(C={name:c,n:0,low:0,grps:[]});
@@ -6619,12 +6620,12 @@ function _groupHTML(list,o){
     const l=o.warn(s)?1:0;G.items.push(s);G.low+=l;C.low+=l;C.n++;});
   const isOpen=(k,def)=>o.st[k]!==undefined?o.st[k]:def;
   const btn=(k,open)=>`onclick="${o.toggle}(${o.gk.push({k,open})-1})"`;
-  const head=(k,open,label,n,low,sub)=>`<button class="inv-gh${sub?' sub':''}" aria-expanded="${open}" ${btn(k,open)}><span class="inv-ar">${open?'▾':'▸'}</span><span class="inv-gn">${E(label)}</span>${low?`<span class="bd bd-er">${low} ${o.warnTxt}</span>`:''}<span class="inv-gc">${n}</span></button>`;
+  const head=(k,open,label,n,low,sub,note)=>`<button class="inv-gh${sub?' sub':''}" aria-expanded="${open}" ${btn(k,open)}><span class="inv-ar">${open?'▾':'▸'}</span><span class="inv-gn">${E(label)}${note?`<small class="inv-gs">${E(note)}</small>`:''}</span>${low?`<span class="bd bd-er">${low} ${o.warnTxt}</span>`:''}<span class="inv-gc">${n}</span></button>`;
   const rows=(k,items)=>{const max=isOpen(k+'|all',false)?Infinity:60;
     return items.slice(0,max).map(o.row).join('')+(items.length>max?`<button class="inv-gh sub" ${btn(k+'|all',false)}><span class="inv-gn" style="color:var(--ac)">Show all ${items.length}</span></button>`:'');};
   return cats.map(C=>{
     const ck=C.name,co=isOpen(ck,o.auto||cats.length===1);
-    return head(ck,co,C.name,C.n,C.low)+(co?C.grps.map(G=>{
+    return head(ck,co,C.name,C.n,C.low,false,o.sum?o.sum([].concat(...C.grps.map(G=>G.items))):'')+(co?C.grps.map(G=>{
       const gk=ck+'|'+G.name;if(!G.name)return rows(gk,G.items);
       const go=isOpen(gk,o.auto||C.grps.length===1);
       return head(gk,go,G.name,G.items.length,G.low,true)+(go?rows(gk,G.items):'');}).join(''):'');
@@ -6634,11 +6635,21 @@ function _groupHTML(list,o){
 let _invOpen={},_invOpenQ={},_invOpenFor='',_invGK=[],_invAuto=false;
 function _invToggle(i){const g=_invGK[i];if(!g)return;(_invAuto?_invOpenQ:_invOpen)[g.k]=!g.open;renderInvList();}
 function _invCloseAll(){const st=_invAuto?_invOpenQ:_invOpen;_invGK.forEach(g=>{st[g.k]=false;});renderInvList();}
+// Machines only: new or used, as a small label and as a count for a closed category.
+const _condCls={New:'bd-ac',Used:'bd-wn',Refurbished:'bd-pu',Faulty:'bd-er'};
+function _condOf(s){return s&&s.kind==='machine'?String(s.condition||'').trim():'';}
+function _condTag(s){if(!s||s.kind!=='machine')return '';const c=_condOf(s);return `<span class="bd inv-cd ${_condCls[c]||''}">${E(c||'Condition not set')}</span>`;}
+function _condSum(items){
+  const n={};items.forEach(s=>{if(s.kind==='machine'&&(s.qty||0)>0){const c=_condOf(s)||'not set';n[c]=(n[c]||0)+(s.qty||0);}});
+  const at=c=>{const i=INV_CONDITIONS.indexOf(c);return i<0?99:i;};
+  const t=Object.keys(n).sort((a,b)=>at(a)-at(b)).map(c=>`${n[c]} ${c.toLowerCase()}`).join(' · ');
+  return t&&'Machines: '+t;
+}
 // One short line per item; everything else is in the item's own screen.
 function _invRow(s){
   const low=_invIsLow(s),res=_invReserved(s),where=[_whName(s.warehouseId),_invSpot(s)].filter(Boolean).join(' · ');
   return `<div class="inv-row" role="button" tabindex="0" onclick="openInvView(${s.id})" onkeydown="if(event.key==='Enter')openInvView(${s.id})">${_invThumb(s,40)}
-    <div class="inv-rt"><div class="inv-rn">${E(s.name)}</div><div class="inv-rs">${[s.status&&s.status!=='In stock'&&E(s.status),s.sku&&s.sku!==s.name&&E(s.sku),...(s.kind==='machine'?_swList(s.swOpts).map(E):[]),where?'📍 '+E(where):'No location'].filter(Boolean).join(' · ')}</div></div>
+    <div class="inv-rt"><div class="inv-rn">${E(s.name)}</div><div class="inv-rs">${_condTag(s)}${[s.status&&s.status!=='In stock'&&E(s.status),s.sku&&s.sku!==s.name&&E(s.sku),...(s.kind==='machine'?_swList(s.swOpts).map(E):[]),where?'📍 '+E(where):'No location'].filter(Boolean).join(' · ')}</div></div>
     <span class="inv-rq"><span class="bd ${low?'bd-er':(s.qty||0)>0?'bd-ok':''}">${s.qty||0} ${E(s.unit||'pcs')}</span>${res?`<small>${_invFree(s)} free</small>`:''}</span></div>`;
 }
 function openInvView(id){
@@ -6916,7 +6927,7 @@ function _rsPickList(){
   const max=100;
   box.innerHTML=list.slice(0,max).map(s=>{
     const where=[_whName(s.warehouseId),_invSpot(s)].filter(Boolean).join(' · '),old=_rsOld[s.id]||0,av=_rsAvail(s,cu)-old;
-    return `<button type="button" class="rsp-row" onclick="_rsPicked(${s.id})">${_invThumb(s,44)}<span class="inv-rt"><span class="inv-rn">${E(s.name)}</span><span class="inv-rs" style="display:block">${[s.kind==='machine'?'Machine':'',s.sku&&s.sku!==s.name?E(s.sku):'',where?'📍 '+E(where):''].filter(Boolean).join(' · ')}</span></span><span class="inv-rq"><span class="bd bd-ok">${Math.max(0,av)} ${E(s.unit||'pcs')}</span>${old?`<small>+${old} on this report</small>`:av<(s.qty||0)?`<small>${(s.qty||0)-av} reserved</small>`:''}</span></button>`;
+    return `<button type="button" class="rsp-row" onclick="_rsPicked(${s.id})">${_invThumb(s,44)}<span class="inv-rt"><span class="inv-rn">${E(s.name)}</span><span class="inv-rs" style="display:block">${[s.kind==='machine'?'Machine'+(_condOf(s)?' · '+E(_condOf(s)):''):'',s.sku&&s.sku!==s.name?E(s.sku):'',where?'📍 '+E(where):''].filter(Boolean).join(' · ')}</span></span><span class="inv-rq"><span class="bd bd-ok">${Math.max(0,av)} ${E(s.unit||'pcs')}</span>${old?`<small>+${old} on this report</small>`:av<(s.qty||0)?`<small>${(s.qty||0)-av} reserved</small>`:''}</span></button>`;
   }).join('')+(list.length>max?`<div style="padding:12px;color:var(--t3);text-align:center">Showing ${max} of ${list.length}. Type to narrow it down.</div>`:'')
     ||`<div class="es" style="padding:24px"><p>${q?`Nothing in stock matches “${E(_rsPickQ.trim())}”.`:'Nothing to show.'}</p>${_rsAll?'':'<p>Try “Show all models”.</p>'}</div>`;
 }
@@ -6984,7 +6995,7 @@ function _rsRender(){
     const it=_rsItem(r.itemId);const mach=it&&it.kind==='machine';
     return `<div style="margin-bottom:8px">
     <div style="display:flex;gap:6px;align-items:center">
-      <button type="button" class="fc rsp-sel" onclick="_rsPick('${_rsPrefix}',${i})" aria-label="Change item">${it?`<b>${E(it.name)}</b><small>${[it.sku&&it.sku!==it.name?E(it.sku):'',(it.qty||0)+' in stock',E([_whName(it.warehouseId),_invSpot(it)].filter(Boolean).join(' · '))].filter(Boolean).join(' · ')}</small>`:'<b>Item no longer in inventory</b><small>Tap to choose another</small>'}</button>
+      <button type="button" class="fc rsp-sel" onclick="_rsPick('${_rsPrefix}',${i})" aria-label="Change item">${it?`<b>${E(it.name)}</b><small>${[E(_condOf(it)),it.sku&&it.sku!==it.name?E(it.sku):'',(it.qty||0)+' in stock',E([_whName(it.warehouseId),_invSpot(it)].filter(Boolean).join(' · '))].filter(Boolean).join(' · ')}</small>`:'<b>Item no longer in inventory</b><small>Tap to choose another</small>'}</button>
       <input class="fc" type="number" inputmode="numeric" min="1" value="${r.qty||1}" style="width:70px;flex-shrink:0" aria-label="Quantity" onchange="_rsRows[${i}].qty=Math.max(1,parseInt(this.value)||1)">
       <button type="button" class="btn btn-s btn-sm" aria-label="Remove" onclick="_rsRows.splice(${i},1);_rsRender()">✕</button></div>
     ${mach&&_isSW(it.category)?`<div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:var(--fs-sm)"><span style="color:var(--t3);width:100%">Customer add-ons${it.swOpts&&it.swOpts.maxH?` · ${E(it.swOpts.maxH)} m max height`:''}:</span>${SW_OPTS.map(([k,l])=>`<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" style="width:18px;height:18px" ${(r.opts||{})[k]?'checked':''} onchange="_rsOpt(${i},'${k}',this.checked)"> ${k==='display'?'Height detect + display':l}</label>`).join('')}</div>`:''}
@@ -7030,7 +7041,7 @@ function _rsSuggestMachines(rpt,used){
 // Returns the final stockUsed list, or null if the user cancelled.
 function _rsConfirm(rpt,used,old){
   const sug=_rsSuggestMachines(rpt,used);
-  if(sug.length&&confirm(`Deduct from warehouse stock as delivered?\n\n${sug.map(g=>`• ${g.it.name}${g.it.sku&&g.it.sku!==g.it.name?' ('+g.it.sku+')':''} × ${g.serials.length} — S/N ${g.serials.join(', ')}`).join('\n')}`)){
+  if(sug.length&&confirm(`Deduct from warehouse stock as delivered?\n\n${sug.map(g=>`• ${g.it.name}${g.it.sku&&g.it.sku!==g.it.name?' ('+g.it.sku+')':''}${_condOf(g.it)?' ['+_condOf(g.it)+']':''} × ${g.serials.length} — S/N ${g.serials.join(', ')}`).join('\n')}`)){
     sug.forEach(g=>{
       const u=used.find(x=>x.itemId===g.it.id);
       if(u){u.serials=[...new Set([...(u.serials||[]),...g.serials])];u.qty=Math.max(u.qty,u.serials.length);}
@@ -7608,7 +7619,7 @@ function saveInvMoveWh(id){
   if(q>_invFree(s)&&!confirm(`${_invReserved(s)} of these are reserved. Move ${q} anyway? Reservations stay on this warehouse's stock.`))return;
   const fromN=_whName(s.warehouseId)||'no warehouse',toN=_whName(to);
   const sfx=extra?' · '+extra:'';
-  const same=x=>x&&x.id!==s.id&&x.warehouseId===to&&(x.kind||'part')===(s.kind||'part')&&_rsNorm(x.name)===_rsNorm(s.name)&&_rsNorm(x.sku)===_rsNorm(s.sku);
+  const same=x=>x&&x.id!==s.id&&x.warehouseId===to&&(x.kind||'part')===(s.kind||'part')&&_rsNorm(x.name)===_rsNorm(s.name)&&_rsNorm(x.sku)===_rsNorm(s.sku)&&_condOf(x)===_condOf(s);   // new and used machines stay apart
   let dst=(DB.partsStock||[]).find(same);
   if(!dst&&q===(s.qty||0)&&!_invReserved(s)){
     // Moving everything and nothing matches there → just relocate this item.
@@ -9299,7 +9310,7 @@ function importCSV(){
             const _rowPart=!has('kind')||!/machine/i.test(obj.kind);
             const existing=(obj.id&&DB.partsStock.find(s=>String(s.id)===String(obj.id).trim()))
               ||(has('sku')&&_rowPart&&DB.partsStock.find(s=>s.kind!=='machine'&&(s.sku||'').trim().toLowerCase()===String(obj.sku).trim().toLowerCase()&&(_rowWh===undefined||String(s.warehouseId)===String(_rowWh))))
-              ||DB.partsStock.find(s=>(s.name||'').toLowerCase()===obj.name.toLowerCase()&&(!has('sku')||(s.sku||'').toLowerCase()===String(obj.sku).toLowerCase()));
+              ||DB.partsStock.find(s=>(s.name||'').toLowerCase()===obj.name.toLowerCase()&&(!has('sku')||(s.sku||'').toLowerCase()===String(obj.sku).toLowerCase())&&(s.kind!=='machine'||!has('condition')||!_condOf(s)||_condOf(s).toLowerCase()===String(obj.condition).trim().toLowerCase()));
             const f={name:obj.name};
             if(has('kind'))f.kind=/machine/i.test(obj.kind)?'machine':'part';
             ['sku','serial','brand','category','compatible','location','cupboard','shelf','unit','condition','status','currency','po','notes','aliases'].forEach(k=>{if(has(k))f[k]=String(obj[k]).trim();});
