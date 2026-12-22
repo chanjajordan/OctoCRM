@@ -1067,7 +1067,7 @@ window.addEventListener('unhandledrejection',e=>{const r=e.reason;if(CUR_USER&&_
 window.addEventListener('error',e=>{if(CUR_USER&&_cloudSynced&&e.error&&/saveDB|_sendChanges|_txn/.test(e.error.stack||''))_saveProblem(e.error);});
 // Devices left open keep running the file they started with. The newest file marks
 // its number in the cloud, so older ones (from this version on) can say so.
-const APP_BUILD=2026122210;
+const APP_BUILD=2026122212;
 function _checkBuild(d,first){
   if((d.appBuild||0)>APP_BUILD)_bar('old','A newer version of OctoCRM is in use. Please close this page and open it again.');
   else if(first&&(d.appBuild||0)<APP_BUILD)setTimeout(()=>{fbDB.ref('octoCRM_v4/appBuild').set(APP_BUILD).catch(()=>{});},0);
@@ -7197,31 +7197,45 @@ function openModelNames(){
   _mnSel=new Set();
   _mnRender();
 }
-function _mnRender(q){
+function _mnRender(){
   const u=_modelUsage();const names=Object.keys(u);
   const groups={};names.forEach(n=>{const k=_cmCode(n)||_modelKey(n);(groups[k]=groups[k]||[]).push(n);});
   const dup=Object.values(groups).filter(g=>g.length>1).map(g=>g.sort((a,b)=>_mnTotal(u[b])-_mnTotal(u[a])||u[b].parts-u[a].parts));
   const cnt=c=>[c.machines&&`${c.machines} machine${c.machines>1?'s':''}`,c.reports&&`${c.reports} report${c.reports>1?'s':''}`,c.jobs&&`${c.jobs} job${c.jobs>1?'s':''}`,c.pos&&`${c.pos} PO${c.pos>1?'s':''}`,c.stock&&`${c.stock} in stock`,c.parts&&`${c.parts} spare part${c.parts>1?'s':''}`].filter(Boolean).join(' · ');
-  q=(q||'').toLowerCase();
-  const list=names.filter(n=>!q||n.toLowerCase().includes(q)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  const sel=[..._mnSel];
-  const best=sel.slice().sort((a,b)=>_mnTotal(u[b]||{machines:0,reports:0,jobs:0,pos:0,stock:0,parts:0})-_mnTotal(u[a]||{machines:0,reports:0,jobs:0,pos:0,stock:0,parts:0}))[0]||'';
+  const list=names.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   openModal('🏷 Model names',`
-    <p style="color:var(--t2);margin-bottom:12px">Pick the spellings that are the same model and merge them into one correct name. It is renamed everywhere: machines, reports, jobs, POs, warehouse stock and part lists.</p>
-    ${dup.length?`<div style="font-weight:700;margin-bottom:6px">Likely the same model (${dup.length})</div>
+    <p style="color:var(--t2);margin-bottom:12px">Choose the names that are the same model and merge them into one correct name. It is renamed everywhere: machines, reports, jobs, POs, warehouse stock and part lists.</p>
+    <div style="font-weight:700;margin:14px 0 6px">1. Tick the models to merge (${names.length} names)</div>
+    <input class="fc" id="mnSrch" type="search" placeholder="Search models…" oninput="_mnFilter(this.value)" style="margin-bottom:8px">
+    <div id="mnList" style="max-height:300px;overflow:auto;border:1px solid var(--bdr);border-radius:var(--r);padding:4px 10px">
+      ${list.map(n=>`<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--bdr)"><input type="checkbox" onchange="_mnTick(this)" data-n="${E(n)}"><span style="flex:1"><b>${E(n)}</b><br><span style="color:var(--t3);font-size:var(--fs-xs)">${cnt(u[n])}</span></span></label>`).join('')||''}
+      <div id="mnNone" style="padding:10px;color:var(--t3)${list.length?';display:none':''}">No models.</div>
+    </div>
+    <div id="mnChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+    <div class="fg" style="margin:14px 0 8px"><label style="font-weight:700">2. Correct name</label><div id="mnLbl" style="font-size:var(--fs-xs);color:var(--t3);margin-bottom:6px">Tick names above, or one name to rename it</div>
+      <input class="fc" id="mnTarget" placeholder="Pick or type the correct name, e.g. ET200PPS-2.4" autocomplete="off" oninput="this.dataset.typed=this.value.trim()?'1':''" list="mnNames"><datalist id="mnNames">${names.map(n=>`<option value="${E(n)}">`).join('')}</datalist></div>
+    <button class="btn btn-p" id="mnGo" style="width:100%" disabled onclick="_mnMergeSelected()">Merge</button>
+    ${dup.length?`<details id="mnSug" style="margin-top:18px;border-top:1px solid var(--bdr);padding-top:12px"><summary style="cursor:pointer;font-weight:700;padding:6px 0">Automatic suggestions (${dup.length})</summary>
+      <p style="color:var(--t3);font-size:var(--fs-xs);margin:4px 0 8px">Found by similar spelling only, so please check before merging.</p>
       ${dup.map((g,gi)=>`<div class="tw" style="padding:10px 12px;margin-bottom:8px">
         ${g.map((n,i)=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="radio" name="mnG${gi}" value="${E(n)}"${i===0?' checked':''}><span><b>${E(n)}</b> <span style="color:var(--t3);font-size:var(--fs-xs)">${cnt(u[n])}</span></span></label>`).join('')}
-        <button class="btn btn-sm btn-p" style="margin-top:6px" onclick="_mnMergeGroup(${gi})">Merge into selected name</button></div>`).join('')}`
-      :'<div style="color:var(--ok);margin-bottom:10px">✅ No names that look like the same model.</div>'}
-    <div style="font-weight:700;margin:14px 0 6px">All model names (${names.length})</div>
-    <input class="fc" id="mnSrch" type="search" placeholder="Search models…" value="${E(q)}" oninput="_mnRender(this.value);setTimeout(()=>{const e=document.getElementById('mnSrch');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}},0)" style="margin-bottom:8px">
-    <div style="max-height:300px;overflow:auto;border:1px solid var(--bdr);border-radius:var(--r);padding:4px 10px">
-      ${list.map(n=>`<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--bdr)"><input type="checkbox" ${_mnSel.has(n)?'checked':''} onchange="_mnTick(this)" data-n="${E(n)}"><span style="flex:1"><b>${E(n)}</b><br><span style="color:var(--t3);font-size:var(--fs-xs)">${cnt(u[n])}</span></span></label>`).join('')||'<div style="padding:10px;color:var(--t3)">No models.</div>'}
-    </div>
-    <div class="fg" style="margin-top:12px"><label id="mnLbl">${sel.length?`Merge ${sel.length} selected into this name:`:'Tick names above, or one name to rename it'}</label>
-      <input class="fc" id="mnTarget" value="${E(best)}" placeholder="Correct model name, e.g. ET200PPS-2.4" list="mnNames"><datalist id="mnNames">${names.map(n=>`<option value="${E(n)}">`).join('')}</datalist></div>
-  `,`<button class="btn btn-s" onclick="closeModal()">Close</button><button class="btn btn-p" id="mnGo" ${sel.length?'':'disabled'} onclick="_mnMergeSelected()">${sel.length>1?'Merge':'Rename'}</button>`);
+        <div style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="radio" name="mnG${gi}" value="" id="mnGR${gi}" aria-label="Use the name typed here" onchange="document.getElementById('mnGT${gi}').focus()"><input class="fc" id="mnGT${gi}" placeholder="All wrong? Type the correct name" autocomplete="off" oninput="document.getElementById('mnGR${gi}').checked=true" style="flex:1;min-width:0"></div>
+        <button class="btn btn-sm btn-p" style="margin-top:6px" onclick="_mnMergeGroup(${gi})">Merge into selected name</button></div>`).join('')}</details>`:''}
+  `,`<button class="btn btn-s" onclick="closeModal()">Close</button>`);
   window._mnDup=dup;
+}
+// Search only hides rows, so ticks and names already typed stay as they are.
+function _mnFilter(q){
+  q=q.trim().toLowerCase();let n=0;
+  document.querySelectorAll('#mnList label').forEach(l=>{const on=l.querySelector('input').dataset.n.toLowerCase().includes(q);l.style.display=on?'flex':'none';if(on)n++;});
+  document.getElementById('mnNone').style.display=n?'none':'';
+}
+// A typed name, tidied. Part lists separate model names with , or ; so a name can't have them.
+function _mnName(v){
+  v=String(v||'').trim().replace(/\s+/g,' ');
+  if(!v){toast('Type the correct model name.','error');return '';}
+  if(/[,;]/.test(v)){toast('A model name cannot contain a comma or semicolon.','error');return '';}
+  return v;
 }
 // Tick/untick without re-drawing the list (keeps the scroll position on phones).
 function _mnTick(cb){
@@ -7229,18 +7243,22 @@ function _mnTick(cb){
   const u=_modelUsage(),sel=[..._mnSel];
   const t=document.getElementById('mnTarget'),l=document.getElementById('mnLbl'),g=document.getElementById('mnGo');
   if(t&&(!t.value||!t.dataset.typed)){t.value=sel.slice().sort((a,b)=>_mnTotal(u[b])-_mnTotal(u[a]))[0]||'';}
-  if(t&&!t.oninput)t.oninput=()=>{t.dataset.typed='1';};
-  if(l)l.textContent=sel.length?`Merge ${sel.length} selected into this name:`:'Tick names above, or one name to rename it';
-  if(g){g.disabled=!sel.length;g.textContent=sel.length>1?'Merge':'Rename';}
+  if(l)l.textContent=sel.length?`${sel.length} selected. Keep this name or type the correct one:`:'Tick names above, or one name to rename it';
+  // What is ticked stays in view while searching for the next one; tap to take it off.
+  document.getElementById('mnChips').innerHTML=sel.map(x=>`<button class="btn btn-sm btn-s" data-n="${E(x)}" aria-label="Remove ${E(x)}" onclick="_mnUntick(this.dataset.n)">${E(x)} ✕</button>`).join('');
+  if(g){g.disabled=!sel.length;g.textContent=sel.length>1?`Merge ${sel.length} names`:sel.length?'Rename':'Merge';}
 }
+function _mnUntick(n){const c=[...document.querySelectorAll('#mnList input')].find(x=>x.dataset.n===n);if(c){c.checked=false;_mnTick(c);}}
 function _mnMergeGroup(gi){
   const g=(window._mnDup||[])[gi];if(!g)return;
-  const r=document.querySelector(`input[name="mnG${gi}"]:checked`);const to=r?r.value:g[0];
+  const r=document.querySelector(`input[name="mnG${gi}"]:checked`);const typed=r&&!r.value;
+  const to=typed?_mnName(document.getElementById('mnGT'+gi).value):(r?r.value:g[0]);
+  if(!to){document.getElementById('mnGT'+gi).focus();return;}
   _renameModels(g.filter(n=>n!==to),to);
 }
 function _mnMergeSelected(){
-  const to=(document.getElementById('mnTarget').value||'').trim();
-  if(!to){toast('Enter the correct model name.','error');return;}
+  const tv=(document.getElementById('mnTarget').value||'').trim(),to=_modelUsage()[tv]?tv:_mnName(tv);
+  if(!to)return;
   const from=[..._mnSel].filter(n=>n!==to);
   if(!from.length){toast('Nothing to change.','info');return;}
   _renameModels(from,to);
