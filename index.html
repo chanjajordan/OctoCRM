@@ -904,7 +904,7 @@ function setLocalReportsN(){
 // All top-level DB keys EXCEPT 'reports'. saveDB() pushes these via shallow
 // update() so a stale client can never clobber the cloud 'reports' list.
 // 'reports' is written ONLY through the atomic per-ID helpers below.
-const _NON_REPORT_KEYS=['billingSince','custs','jobs','machines','agents','pos','parts','warehouses','suppliers','stocktakes','techs','users','companies','deletedMachines','deletedCusts','leaves','nC','nJ','nM','nA','nPO','nPS','nT','nU','nP','nL'];
+const _NON_REPORT_KEYS=['billingSince','partFigs','custs','jobs','machines','agents','pos','parts','warehouses','suppliers','stocktakes','techs','users','companies','deletedMachines','deletedCusts','leaves','nC','nJ','nM','nA','nPO','nPS','nT','nU','nP','nL'];
 function _nonReportPayload(){
   const u={};
   _NON_REPORT_KEYS.forEach(k=>{if(DB[k]!==undefined)u[k]=DB[k];});
@@ -925,10 +925,11 @@ function saveDB(){
   if(USE_FB&&fbDB&&_cloudSynced){
     // update() merges at the top level — leaves octoCRM_v4/reports & /nR untouched.
     // Gated on _cloudSynced so a not-yet-synced (seeded) device can't clobber cloud.
-    // Stock first: update() below makes the cloud listener replace DB at once,
-    // which would throw away stock rows not yet handed to Firebase.
+    // Both writes make the cloud listener replace DB at once, so take a copy of
+    // the changed lists first, then hand stock to Firebase, then send the lists.
+    const _u=_changedNonReportPayload();
     _syncStockAtomic();   // partsStock: only this device's changes, merged by id
-    _pushNonReport();
+    if(Object.keys(_u).length)fbDB.ref('octoCRM_v4').update(_u).catch(()=>{});
   }
 }
 
@@ -989,10 +990,11 @@ async function _deleteReportAtomic(id){
 function _saveSideEffects(){
   _saveLocal();
   if(USE_FB&&fbDB&&_cloudSynced){
-    // Stock first: update() below makes the cloud listener replace DB at once,
-    // which would throw away stock rows not yet handed to Firebase.
+    // Both writes make the cloud listener replace DB at once, so take a copy of
+    // the changed lists first, then hand stock to Firebase, then send the lists.
+    const _u=_changedNonReportPayload();
     _syncStockAtomic();   // partsStock: only this device's changes, merged by id
-    _pushNonReport();
+    if(Object.keys(_u).length)fbDB.ref('octoCRM_v4').update(_u).catch(()=>{});
   }
 }
 
@@ -4708,6 +4710,109 @@ function viewMachineCust(custName){
   },100);
 }
 
+// ===== PART PICTURES (drawings / photos from the part lists) =====
+// DB.partFigs[id] = {t:title, w, h, k:'photo'|'' , url, path}  (url: Firebase Storage)
+//                or {t,w,h,k, rt:1}  (image kept in RTDB octoCRM_figs/<id>, outside octoCRM_v4,
+//                                     loaded only when shown — never in DB or localStorage)
+// stock item .fig = {f:id, n:'callout no.', p:[[x,y],...]}  (x,y = fractions of the picture)
+const _figCache={};const _figLoading={};
+function _figOf(s){const g=s&&s.fig;return g&&g.f&&DB.partFigs&&DB.partFigs[g.f]?g:null;}
+function _figIsPhoto(s){const g=_figOf(s);return !!(g&&DB.partFigs[g.f].k==='photo');}
+function _figSrc(fid){
+  const m=DB.partFigs&&DB.partFigs[fid];if(!m)return '';
+  if(m.url)return mediaUrl(m.url);
+  if(_figCache[fid])return _figCache[fid];
+  if(m.rt&&!_figLoading[fid]&&USE_FB&&fbDB){
+    _figLoading[fid]=true;
+    fbDB.ref('octoCRM_figs/'+fid+'/data').once('value').then(v=>{const d=v.val();if(d){_figCache[fid]=d;document.querySelectorAll('img[data-fig="'+fid+'"]').forEach(i=>{i.src=d;});document.querySelectorAll('image[data-fig="'+fid+'"]').forEach(i=>{i.setAttribute('href',d);});}}).catch(()=>{}).finally(()=>{_figLoading[fid]=false;});
+  }
+  return '';
+}
+// Thumbnail zoomed in on the part's marker, drawn as an SVG so the crop and the
+// red ring scale together at any box size. w=null → fills the width.
+function _figThumb(s,w,h){
+  const g=_figOf(s);if(!g)return '';
+  const m=DB.partFigs[g.f],W=m.w||1000,H=m.h||1000,src=_figSrc(g.f),pt=(g.p&&g.p[0])||null,photo=m.k==='photo';
+  let vx=0,vy=0,vw=W,vh=H;
+  if(pt&&!photo){
+    vw=Math.min(W,Math.max(W*.12,420));vh=Math.min(H,vw*(h/(w||h*1.3)));
+    vx=Math.min(W-vw,Math.max(0,pt[0]*W-vw/2));vy=Math.min(H-vh,Math.max(0,pt[1]*H-vh/2));
+  }
+  const r=Math.max(10,Math.min(vw,vh)*(photo?.06:.07));
+  const rings=(g.p||[]).map(q=>`<circle cx="${q[0]*W}" cy="${q[1]*H}" r="${r}" fill="none" stroke="#fff" stroke-width="${r*.5}"/><circle cx="${q[0]*W}" cy="${q[1]*H}" r="${r}" fill="none" stroke="#e11d48" stroke-width="${r*.28}"/>`).join('');
+  return `<div style="overflow:hidden;width:${w?w+'px':'100%'};height:${h}px"><svg viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="${photo?'xMidYMid meet':'xMidYMid slice'}" style="display:block;overflow:hidden;background:#fff;width:${w?w+'px':'100%'};height:${h}px"><image data-fig="${g.f}" href="${src}" x="0" y="0" width="${W}" height="${H}"/>${rings}</svg></div>`;
+}
+let _fvZoom=1;
+function openFigView(id){
+  const s=(DB.partsStock||[]).find(x=>x&&x.id===id);const g=_figOf(s);if(!g)return;
+  const m=DB.partFigs[g.f];_fvZoom=m.k==='photo'?1:Math.min(3,Math.max(1,Math.round((m.w||1000)/900)));
+  const rings=(g.p||[]).map(q=>`<span class="fvRing" style="position:absolute;left:${q[0]*100}%;top:${q[1]*100}%;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #e11d48;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.85);animation:fvPulse 1.2s ease-in-out infinite"></span>`).join('');
+  const note=m.k==='photo'?'Photo from the part list.':(g.p&&g.p.length?`Part ${g.n?'no. <b>'+E(g.n)+'</b> ':''}is circled in red on the ${E(m.t||'drawing')}.`:`Look for ${g.n?'no. <b>'+E(g.n)+'</b>':'this part'} on the ${E(m.t||'drawing')}.`);
+  openModal('🔍 '+E(s.name),`<style>@keyframes fvPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}</style>
+    <p style="font-size:var(--fs-sm);color:var(--t2);margin-bottom:8px">${note}</p>
+    ${m.k==='photo'?'':`<div style="display:flex;gap:6px;margin-bottom:8px">${[1,2,3,4].map(z=>`<button class="btn btn-sm btn-s fvZ" data-z="${z}" onclick="_fvSetZoom(${z})">${z}×</button>`).join('')}</div>`}
+    <div id="fvBox" style="overflow:auto;max-height:65vh;border:1px solid var(--bdr);border-radius:10px;background:#fff;-webkit-overflow-scrolling:touch">
+      <div id="fvIn" style="position:relative;width:${_fvZoom*100}%"><img data-fig="${g.f}" src="${_figSrc(g.f)}" alt="" style="width:100%;display:block">${rings}</div></div>`,
+    `<button class="btn btn-s" onclick="closeModal()">Close</button>`);
+  window._fvPt=(g.p&&g.p[0])||null;setTimeout(()=>_fvSetZoom(_fvZoom),30);
+}
+function _fvSetZoom(z){
+  _fvZoom=z;const inn=document.getElementById('fvIn'),bx=document.getElementById('fvBox');if(!inn||!bx)return;
+  inn.style.width=(z*100)+'%';
+  document.querySelectorAll('.fvZ').forEach(b=>{b.classList.toggle('btn-p',+b.dataset.z===z);b.classList.toggle('btn-s',+b.dataset.z!==z);});
+  const pt=window._fvPt;if(!pt)return;
+  requestAnimationFrame(()=>{bx.scrollLeft=pt[0]*inn.offsetWidth-bx.clientWidth/2;bx.scrollTop=pt[1]*inn.offsetHeight-bx.clientHeight/2;});
+}
+// Save one picture to the cloud: Firebase Storage first, else its own RTDB node.
+async function _figStore(fid,data){
+  if(fbStorage&&fbAuthReady){try{const r=await _uploadPhotoDataUrl('partfigs_'+fid,data,0);return {url:r.url,path:r.path};}catch(e){console.warn('fig storage upload failed, trying database',e);}}
+  if(USE_FB&&fbDB){await fbDB.ref('octoCRM_figs/'+fid).set({data});_figCache[fid]=data;return {rt:1};}
+  throw new Error('no-cloud');
+}
+function importPartPics(){
+  if(!canStockEdit()){toast('Only admin, manager or storeman can load part pictures.','error');return;}
+  const file=document.getElementById('figFile').files[0];if(!file){toast('Choose the part pictures .json file.','error');return;}
+  if(USE_FB&&!_cloudSynced){toast('Still connecting to the cloud. Try again in a moment.','error');return;}
+  const st=document.getElementById('figStatus');const say=t=>{if(st)st.textContent=t;};
+  const rd=new FileReader();
+  rd.onload=async e=>{
+    let pk;try{pk=JSON.parse(e.target.result);}catch(_){toast('That file is not a part pictures pack.','error');return;}
+    if(!pk||pk.type!=='octocrm-part-pictures'||!pk.figs||!Array.isArray(pk.parts)){toast('That file is not a part pictures pack.','error');return;}
+    // 1) match parts first, so pictures nobody uses are not uploaded
+    const norm=x=>String(x||'').trim().toLowerCase();
+    const bySku={},byName={};
+    (DB.partsStock||[]).forEach(x=>{if(!x||x.kind==='machine')return;if(x.sku)(bySku[norm(x.sku)]=bySku[norm(x.sku)]||[]).push(x);[x.name].concat(String(x.aliases||'').split(/[,;]/)).forEach(n=>{if(n&&n.trim())(byName[norm(n)]=byName[norm(n)]||[]).push(x);});});
+    const hits=[];let miss=0;
+    pk.parts.forEach(q=>{
+      let c=(q.sku&&bySku[norm(q.sku)])||[];
+      if(q.model)c=c.filter(x=>_fitsModel(x,q.model));
+      if(!c.length){c=(byName[norm(q.name)]||[]);if(q.model)c=c.filter(x=>_fitsModel(x,q.model));}
+      if(!c.length){miss++;return;}
+      c.forEach(x=>hits.push([x,q]));
+    });
+    if(!hits.length){toast('None of these parts are in Warehouse Inventory yet. Import the part list CSV first.','error');return;}
+    const need=[...new Set(hits.map(h=>h[1].f))].filter(f=>pk.figs[f]);
+    // DB can be replaced by a cloud update while uploading, so collect results
+    // here and apply them to the current DB at the end.
+    const got={};let up=0,i=0;
+    for(const f of need){
+      i++;say(`Uploading pictures… ${i}/${need.length}`);
+      const src=pk.figs[f];const cur=(DB.partFigs||{})[f];
+      if(cur&&(cur.url||cur.rt)&&cur.w===src.w&&cur.h===src.h&&cur.t===src.t)continue;   // already there
+      try{const r=await _figStore(f,src.data);got[f]=Object.assign({t:src.t||'',w:src.w||0,h:src.h||0,k:src.k||(f.startsWith('a3_')?'photo':'')},r);up++;}
+      catch(err){say('');toast('Could not save pictures to the cloud. Check the connection and try again.','error');return;}
+    }
+    if(!DB.partFigs||typeof DB.partFigs!=='object')DB.partFigs={};
+    Object.assign(DB.partFigs,got);
+    const byId={};(DB.partsStock||[]).forEach(x=>{if(x)byId[x.id]=x;});
+    let n=0;hits.forEach(([x0,q])=>{const x=byId[x0.id];if(!x||!DB.partFigs[q.f])return;const g={f:q.f,n:String(q.n||''),p:_arr(q.p)};if(JSON.stringify(x.fig||null)!==JSON.stringify(g)){x.fig=g;n++;}});
+    saveDB();
+    say(`${Object.keys(DB.partFigs).length} pictures loaded, used by ${(DB.partsStock||[]).filter(x=>x&&x.fig&&x.fig.f).length} parts.`);
+    toast(`Pictures added to ${n} part${n===1?'':'s'} (${up} uploaded)${miss?`. ${miss} part${miss===1?' is':'s are'} not in the inventory yet`:''}.`,'success');
+  };
+  rd.readAsText(file);
+}
+
 // ===== CUSTOMER CLEAN-UP =====
 // Finds customer records with no details and nothing linked to them, e.g. a part
 // list imported as "Customers" by mistake. Names that match a stock item are
@@ -6004,6 +6109,7 @@ function _whFind(n){const k=_whKey(n);if(!k)return null;const ws=DB.warehouses||
 function _whName(id){const w=(DB.warehouses||[]).find(x=>x.id===id);return w?w.name:'';}
 function _supOf(id){return (DB.suppliers||[]).find(x=>x.id===id)||null;}
 function _invThumb(s){const p=(s.photos||[]).find(Boolean);const src=p?photoSrc(p):'';
+  if(!src&&_figOf(s))return `<div style="flex-shrink:0;border-radius:10px;overflow:hidden;border:1px solid var(--bdr)">${_figThumb(s,56,56)}</div>`;
   return `<div style="width:56px;height:56px;border-radius:10px;background:var(--bg2);flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--bdr)">${src?`<img src="${src}" loading="lazy" style="width:100%;height:100%;object-fit:cover" alt="">`:(s.kind==='machine'?'🏭':'🔩')}</div>`;}
 
 function renderInventory(){
@@ -6147,7 +6253,7 @@ function openInvView(id){
   const hist=(s.history||[]).slice().reverse().slice(0,30);
   const wa=sup&&sup.phone?String(sup.phone).replace(/[^\d]/g,''):'';
   openModal(E(s.name),`<input type="hidden" id="invViewId" value="${s.id}">
-    ${photos.length?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${photos.map(p=>`<a href="${photoSrc(p)}" target="_blank" rel="noopener"><img src="${photoSrc(p)}" style="height:140px;border-radius:10px;border:1px solid var(--bdr)" alt=""></a>`).join('')}</div>`:''}
+    ${photos.length||_figOf(s)?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${photos.map(p=>`<a href="${photoSrc(p)}" target="_blank" rel="noopener"><img src="${photoSrc(p)}" style="height:140px;border-radius:10px;border:1px solid var(--bdr)" alt=""></a>`).join('')}${_figOf(s)?`<div onclick="openFigView(${s.id})" style="cursor:zoom-in;flex-shrink:0;border-radius:10px;overflow:hidden;border:1px solid var(--bdr);position:relative">${_figThumb(s,180,140)}<span style="position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;padding:2px 6px;border-radius:6px">🔍 ${_figIsPhoto(s)?'Photo':'Drawing'}${_figOf(s).n&&!_figIsPhoto(s)?' · no. '+E(_figOf(s).n):''}</span></div>`:''}</div>`:''}
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap">
       <span class="bd ${_invIsLow(s)?'bd-er':'bd-ok'}" style="font-size:15px">${s.qty||0} ${E(s.unit||'pcs')} in stock${_invReserved(s)?` · ${_invFree(s)} free`:''}${_invIsLow(s)?' — LOW':''}</span>
       ${_invCanMove()?`<div style="display:flex;gap:6px"><button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},-1,'Issued')">−1</button><button class="btn btn-sm btn-s" onclick="invAdjust(${s.id},1,'Received')">+1</button><button class="btn btn-sm btn-p" onclick="openInvMove(${s.id})">± Qty</button></div>`:''}
@@ -6928,6 +7034,7 @@ function _fsScore(s,q){
   return score;
 }
 function _fsPhoto(s,h){const p=(s.photos||[]).find(Boolean);const src=p?photoSrc(p):'';
+  if(!src&&_figOf(s))return `<div onclick="event.stopPropagation();openFigView(${s.id})" style="cursor:zoom-in">${_figThumb(s,null,h)}</div>`;
   return src?`<img src="${src}" loading="lazy" alt="" style="width:100%;height:${h}px;object-fit:cover;display:block">`:`<div style="height:${h}px;display:flex;align-items:center;justify-content:center;font-size:${Math.round(h/2.4)}px;background:var(--bg2)">${s.kind==='machine'?'🏭':'🔩'}</div>`;}
 function renderFindStock(){
   const el=document.getElementById('findstockContent');if(!el)return;
@@ -8111,6 +8218,13 @@ function renderDataMgmt(){
       <div id="impPreview" style="display:none;margin-top:16px"></div>
     </div>
 
+    <div class="oc"><h3>🖼 Part pictures</h3>
+      <p>Load a part picture pack (.json) made from the part lists. Each part gets its photo, or the parts drawing with the part circled. Pictures are kept in the cloud, not in the phone's storage.</p>
+      <div class="fg"><input type="file" accept=".json" class="fc" id="figFile" style="padding:12px"></div>
+      <button class="btn btn-p btn-sm" onclick="importPartPics()">Load pictures</button>
+      <div id="figStatus" style="margin-top:10px;font-size:var(--fs-sm);color:var(--t2)">${(()=>{const n=Object.keys(DB.partFigs||{}).length,m=(DB.partsStock||[]).filter(x=>x&&x.fig&&x.fig.f).length;return n?`${n} pictures loaded, used by ${m} parts.`:'No part pictures loaded yet.';})()}</div>
+    </div>
+
     <div class="oc"><h3>☁️ Cloud Photos &amp; Signatures</h3>
       <p>Move report photos and signatures from inline storage into Firebase Storage to keep the local database small. New ones upload automatically on save; use this to migrate existing ones.</p>
       <div id="photoMigStatus" style="margin:12px 0;font-size:var(--fs-sm);color:var(--t2)"></div>
@@ -8285,8 +8399,8 @@ function exportCSV(table){
       headers=['key','name','addr','tel','email','uen','color','tag'];
       rows=['octopack','jw','redbox'].map(k=>({key:k,...CO[k]}));break;
     case 'inventory':
-      headers=['id','kind','name','aliases','sku','serial','brand','category','options','compatible','keepSpare','warehouse','location','cupboard','shelf','qty','reserved','reservedFor','reservations','unit','reorderAt','condition','status','supplier','supplierPhone','supplierEmail','sellPrice','price','currency','purchaseDate','warrantyUntil','po','notes','photos'];
-      rows=(DB.partsStock||[]).filter(Boolean).map(s=>{const sp=_supOf(s.supplierId)||{};return {...s,price:canSeeCost()?(s.price??''):'',sellPrice:s.sellPrice??'',keepSpare:s.kind==='machine'?'':(s.spare===false?'No':'Yes'),kind:s.kind==='machine'?'Machine':'Spare part',warehouse:_whName(s.warehouseId),reserved:_invReserved(s)||'',reservedFor:_arr(s.reservations).map(r=>`${r.customer} ×${r.qty}`).join('; '),reservations:_arr(s.reservations).length?JSON.stringify(_arr(s.reservations)):'',options:_swList(s.swOpts).join('; '),supplier:sp.name||'',supplierPhone:sp.phone||'',supplierEmail:sp.email||'',photos:(s.photos||[]).filter(p=>p&&p.url).map(p=>p.url).join(' ')};});break;
+      headers=['id','kind','name','aliases','sku','serial','brand','category','options','compatible','keepSpare','warehouse','location','cupboard','shelf','qty','reserved','reservedFor','reservations','unit','reorderAt','condition','status','supplier','supplierPhone','supplierEmail','sellPrice','price','currency','purchaseDate','warrantyUntil','po','notes','photos','figure'];
+      rows=(DB.partsStock||[]).filter(Boolean).map(s=>{const sp=_supOf(s.supplierId)||{};return {...s,price:canSeeCost()?(s.price??''):'',sellPrice:s.sellPrice??'',keepSpare:s.kind==='machine'?'':(s.spare===false?'No':'Yes'),kind:s.kind==='machine'?'Machine':'Spare part',warehouse:_whName(s.warehouseId),reserved:_invReserved(s)||'',reservedFor:_arr(s.reservations).map(r=>`${r.customer} ×${r.qty}`).join('; '),reservations:_arr(s.reservations).length?JSON.stringify(_arr(s.reservations)):'',figure:s.fig&&s.fig.f?JSON.stringify(s.fig):'',options:_swList(s.swOpts).join('; '),supplier:sp.name||'',supplierPhone:sp.phone||'',supplierEmail:sp.email||'',photos:(s.photos||[]).filter(p=>p&&p.url).map(p=>p.url).join(' ')};});break;
     case 'warehouses':
       headers=['id','name','address','notes'];
       rows=DB.warehouses||[];break;
@@ -8517,6 +8631,7 @@ function importCSV(){
             if(has('sellprice'))f.sellPrice=Math.max(0,parseFloat(obj.sellprice)||0);
             if(has('options'))f.swOpts=_swHeightOnly(_swParse(obj.options));
             if(has('keepspare'))f.spare=!/^(no|n|false|0)$/i.test(String(obj.keepspare).trim());
+            if(has('figure')){try{const g=JSON.parse(obj.figure);if(g&&g.f)f.fig={f:String(g.f),n:String(g.n||''),p:_arr(g.p).filter(x=>Array.isArray(x)&&x.length===2).map(x=>[+x[0]||0,+x[1]||0])};}catch(e){}}
             if(has('reservations')){try{const a=JSON.parse(obj.reservations);if(Array.isArray(a))f.reservations=a;}catch(e){}}
             else if(has('reservedfor')){f.reservations=String(obj.reservedfor).split(';').map(x=>x.trim()).filter(Boolean).map((x,i)=>{const m=x.match(/^(.*?)\s*[×x*]\s*(\d+)$/i);return {id:Date.now()+i,customer:(m?m[1]:x).trim(),qty:m?parseInt(m[2]):1,type:'Other',note:'From CSV',by:'',t:new Date().toISOString()};});}
             if(has('warehouse')){const n=obj.warehouse.trim();let w=_whFind(n);if(!w){w={id:_newSmallId(DB.warehouses),name:n,address:'',notes:''};DB.warehouses.push(w);}f.warehouseId=w.id;}
