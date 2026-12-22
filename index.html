@@ -4363,7 +4363,7 @@ function renderMachines(){
   const defCount=ms.filter(m=>(m.issues||[]).length>0).length;
   const filtered=curMachCat==='all'?ms:curMachCat==='Defective'?ms.filter(m=>(m.issues||[]).length>0):ms.filter(m=>(m.category||'Uncategorized')===curMachCat);
   const cs=getAllCusts();
-  document.getElementById('machinesContent').innerHTML=`<div class="tw"><div class="th"><h3>Machine Registry (${ms.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="sx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input placeholder="Search..." id="mSrch" oninput="filterMachines()"></div>${canEdit()?`<button class="btn btn-sm btn-s" onclick="openModelNames()">🏷 Model names</button><button class="btn btn-sm btn-s" onclick="scanRegisterMachines()">🔎 Scan Reports</button><button class="btn btn-sm ${bulkMode?'btn-p':'btn-s'}" onclick="toggleBulkMode()">${bulkMode?'✓ Done':'☰ Bulk Edit'}</button><button class="btn btn-sm btn-s" onclick="showDuplicateCheck()">🔍</button><button class="btn btn-sm btn-s" onclick="openManualMerge('machines')">⇄ Merge</button><button class="btn btn-p btn-sm" onclick="openMachineModal()">+ Add</button>`:''}</div></div>
+  document.getElementById('machinesContent').innerHTML=`<div class="tw"><div class="th"><h3>Machine Registry (${ms.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="sx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input placeholder="Search..." id="mSrch" oninput="filterMachines()"></div>${canEdit()?`<button class="btn btn-sm btn-s" onclick="openMoveCat()">📂 Move category</button><button class="btn btn-sm btn-s" onclick="openModelNames()">🏷 Model names</button><button class="btn btn-sm btn-s" onclick="scanRegisterMachines()">🔎 Scan Reports</button><button class="btn btn-sm ${bulkMode?'btn-p':'btn-s'}" onclick="toggleBulkMode()">${bulkMode?'✓ Done':'☰ Bulk Edit'}</button><button class="btn btn-sm btn-s" onclick="showDuplicateCheck()">🔍</button><button class="btn btn-sm btn-s" onclick="openManualMerge('machines')">⇄ Merge</button><button class="btn btn-p btn-sm" onclick="openMachineModal()">+ Add</button>`:''}</div></div>
   ${bulkMode?`<div style="padding:12px 20px;border-bottom:1px solid var(--bdr);background:var(--acs)">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
       <strong><span id="bulkCount">${bulkSel.size}</span> selected</strong>
@@ -4527,9 +4527,75 @@ function shownMachines(){
   if(curMachCat==='Defective')return ms.filter(m=>(m.issues||[]).length>0);
   return ms.filter(m=>(m.category||'Uncategorized')===curMachCat);
 }
+// ===== MOVE MODELS TO ANOTHER CATEGORY =====
+// Moves the chosen models' machines, stock and spare parts from one category to
+// another. Only the category changes. Other models in the old category stay.
+let _mcModels=[];
+function _mcCollect(from){
+  const by={};
+  const get=n=>{const k=_modelKey(n);if(!k)return null;return by[k]||(by[k]={key:k,name:n,machines:0,stock:0,parts:0});};
+  (DB.machines||[]).forEach(m=>{if(m&&(m.category||'').trim()===from){const g=get(m.model);if(g)g.machines++;}});
+  (DB.partsStock||[]).forEach(x=>{if(!x||(x.category||'').trim()!==from)return;
+    if(x.kind==='machine'){const g=get(x.name);if(g)g.stock++;}
+    else _fitsList(x).forEach(n=>{const g=get(n);if(g)g.parts++;});});
+  return Object.values(by).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+}
+function _mcUsedCats(){
+  const c=new Set();
+  (DB.machines||[]).forEach(m=>{const v=((m&&m.category)||'').trim();if(v)c.add(v);});
+  (DB.partsStock||[]).forEach(x=>{const v=((x&&x.category)||'').trim();if(v)c.add(v);});
+  return [...c].sort((a,b)=>a.localeCompare(b));
+}
+function openMoveCat(){
+  if(!canEdit()||!canStockEdit()){toast('Only an admin or manager can do this.','error');return;}
+  const used=_mcUsedCats();if(!used.length){toast('No categories in use yet.','info');return;}
+  const all=[...new Set(getMachineCategories().concat(used))].sort((a,b)=>a.localeCompare(b));
+  const cur=used.includes(curMachCat)?curMachCat:used[0];
+  openModal('📂 Move category',`<p style="font-size:var(--fs-sm);color:var(--t2);margin-bottom:10px">Moves the models you tick, with their machines, stock and spare parts. Quantities, prices, pictures and everything else stay the same.</p>
+    <div class="fg"><label>From category</label><select class="fc" id="mcFrom" onchange="_mcRender()">${used.map(c=>`<option${c===cur?' selected':''}>${E(c)}</option>`).join('')}</select></div>
+    <div class="fg"><label>Models to move</label><div id="mcList"></div></div>
+    <div class="fg"><label>To category</label><select class="fc" id="mcTo" onchange="document.getElementById('mcNew').style.display=this.value==='__new'?'':'none'"><option value="">— Select —</option>${all.map(c=>`<option>${E(c)}</option>`).join('')}<option value="__new">+ New category…</option></select>
+    <input class="fc" id="mcNew" placeholder="New category name" style="display:none;margin-top:8px"></div>`,
+    `<button class="btn btn-s" onclick="closeModal()">Cancel</button><button class="btn btn-p" onclick="saveMoveCat()">Move</button>`);
+  _mcRender();
+}
+function _mcRender(){
+  _mcModels=_mcCollect(document.getElementById('mcFrom').value);
+  document.getElementById('mcList').innerHTML=_mcModels.map((g,i)=>`<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bdr)"><input type="checkbox" class="mcChk" data-i="${i}"><span style="flex:1;font-weight:600">${E(g.name)}</span><span style="font-size:12px;color:var(--t3)">${[g.machines?g.machines+' machine'+(g.machines===1?'':'s'):'',g.stock?g.stock+' in stock list':'',g.parts?g.parts+' part'+(g.parts===1?'':'s'):''].filter(Boolean).join(' · ')}</span></label>`).join('')||'<p style="color:var(--t3)">No named models in this category.</p>';
+}
+function saveMoveCat(){
+  if(!canEdit()||!canStockEdit())return;
+  const from=document.getElementById('mcFrom').value;let to=document.getElementById('mcTo').value;
+  if(to==='__new')to=document.getElementById('mcNew').value.trim();
+  const pick=[...document.querySelectorAll('.mcChk')].filter(c=>c.checked).map(c=>_mcModels[+c.dataset.i]);
+  if(!pick.length){toast('Tick at least one model.','error');return;}
+  if(!to){toast('Choose the category to move to.','error');return;}
+  if(to===from){toast('That is the same category.','error');return;}
+  if(!confirm(`Move ${pick.map(g=>g.name).join(', ')} from "${from}" to "${to}"?`))return;
+  const keys=new Set(pick.map(g=>g.key)),is=n=>keys.has(_modelKey(n)),inFrom=x=>(x.category||'').trim()===from;
+  let nm=0,ns=0,np=0,kept=0;
+  (DB.machines||[]).forEach(m=>{if(m&&inFrom(m)&&is(m.model)){m.category=to;nm++;}});
+  (DB.partsStock||[]).forEach(x=>{if(!x||!inFrom(x))return;
+    if(x.kind==='machine'){if(is(x.name)){x.category=to;ns++;}return;}
+    const f=_fitsList(x);if(!f.some(is))return;
+    if(f.every(is)){x.category=to;np++;}else kept++;});   // shared with a model that stays → leave it
+  (DB.jobs||[]).forEach(j=>{if(j&&j.machineCategory===from&&is(j.model))j.machineCategory=to;});
+  const reps=(DB.reports||[]).filter(r=>r&&r.machineCategory===from&&is(r.model));
+  reps.forEach(r=>{r.machineCategory=to;});
+  saveDB();
+  reps.forEach(r=>_upsertReportAtomic(r,true));
+  curMachCat=to;closeModal();renderMachines();
+  toast(`Moved to ${to}: ${nm} machine(s), ${ns} stock item(s), ${np} part(s).${kept?` ${kept} shared part(s) stayed.`:''}`,'success');
+}
 function toggleBulkMode(){bulkMode=!bulkMode;if(!bulkMode)bulkSel.clear();renderMachines();}
 function toggleBulk(s,mo){const k=mKeyOf(s,mo);if(bulkSel.has(k))bulkSel.delete(k);else bulkSel.add(k);const el=document.getElementById('bulkCount');if(el)el.textContent=bulkSel.size;}
-function bulkSelectAll(){shownMachines().forEach(m=>bulkSel.add(mKeyOf(m.serial,m.model)));renderMachines();}
+function bulkSelectAll(){
+  // Only what the search box leaves on screen, and keep the search afterwards.
+  const q=(document.getElementById('mSrch')?.value||''),t=q.toLowerCase();
+  shownMachines().filter(m=>!t||(m.serial+m.model+m.customer+(m.location||'')+(m.category||'')+_swList(m.swOpts).join(' ')).toLowerCase().includes(t)).forEach(m=>bulkSel.add(mKeyOf(m.serial,m.model)));
+  renderMachines();
+  if(q){const el=document.getElementById('mSrch');if(el){el.value=q;filterMachines();}}
+}
 function bulkClear(){bulkSel.clear();renderMachines();}
 function applyBulkEdit(){
   if(!bulkSel.size){toast('No machines selected.','error');return;}
@@ -6199,6 +6265,10 @@ function _invItemsShell(){
     <div id="invCatChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${_invCatChips()}</div></div>
     <div class="tw" id="invList"></div>`;
 }
+// Sub-group inside a category: '' for machines (listed first), else the first
+// machine model the part fits, or "Other parts".
+function _invGrpOf(s){if(!s||s.kind==='machine')return '';const f=_fitsList(s);return f.length?f[0]+' parts':'Other parts';}
+function _invGrpSort(a,b){if(a===b)return 0;if(!a)return -1;if(!b)return 1;if(a==='Other parts')return 1;if(b==='Other parts')return -1;return a.localeCompare(b,undefined,{numeric:true});}
 function renderInvList(){
   const box=document.getElementById('invList');if(!box)return;
   const q=invQ.trim().toLowerCase();
@@ -6215,15 +6285,19 @@ function renderInvList(){
     if(!q)return true;
     const sup=_supOf(s.supplierId);
     return [s.name,s.aliases,s.sku,s.serial,s.brand,s.category,s.compatible,s.location,_invSpot(s),s.notes,s.po,_whName(s.warehouseId),sup&&sup.name,..._swList(s.swOpts)].join(' ').toLowerCase().includes(q);
-  }).sort((a,b)=>_invCatSort(_invCatOf(a),_invCatOf(b))||(a.name||'').localeCompare(b.name||''));
+  }).sort((a,b)=>_invCatSort(_invCatOf(a),_invCatOf(b))||_invGrpSort(_invGrpOf(a),_invGrpOf(b))||(a.name||'').localeCompare(b.name||''));
   if(!list.length){box.innerHTML=`<div class="es" style="padding:24px"><p>${(DB.partsStock||[]).length?'No items match.':'No items yet. Tap “+ Add item” to add a machine or spare part.'}</p></div>`;return;}
-  let lastCat=null;
+  let lastCat=null,lastGrp=null;
   box.innerHTML=`<div class="th"><h3>${list.length} item${list.length===1?'':'s'}${invCatF!=='all'?' · '+E(invCatF):''}</h3></div>`+list.map(s=>{
     const cat=_invCatOf(s);
     const head=cat!==lastCat?(()=>{lastCat=cat;const n=list.filter(x=>_invCatOf(x)===cat).length;return `<div style="padding:8px 16px;background:var(--bg2);font-size:var(--fs-xs);font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between"><span>${E(cat)}</span><span>${n}</span></div>`;})():'';
+    if(head)lastGrp=null;
+    // Within a category, parts are split by the machine model they fit.
+    const grp=_invGrpOf(s);
+    const sub=grp!==lastGrp?(()=>{lastGrp=grp;if(!grp)return '';const n=list.filter(x=>_invCatOf(x)===cat&&_invGrpOf(x)===grp).length;return `<div style="padding:6px 16px 6px 24px;border-left:4px solid var(--pri,#2563eb);background:var(--card);font-size:var(--fs-sm);font-weight:700;color:var(--t1)">${E(grp)} <span style="color:var(--t3);font-weight:600">(${n})</span></div>`;})():'';
     const lowB=_invIsLow(s);const sup=_supOf(s.supplierId);
     const where=[_whName(s.warehouseId),_invSpot(s)].filter(Boolean).join(' · ');
-    return head+`<div class="rpt-card" style="cursor:pointer" onclick="openInvView(${s.id})">
+    return head+sub+`<div class="rpt-card" style="cursor:pointer" onclick="openInvView(${s.id})">
       <div style="display:flex;gap:12px;align-items:flex-start">
         ${_invThumb(s)}
         <div style="flex:1;min-width:0">
