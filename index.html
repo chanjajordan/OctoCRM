@@ -914,8 +914,10 @@ function saveDB(){
   if(USE_FB&&fbDB&&_cloudSynced){
     // update() merges at the top level — leaves octoCRM_v4/reports & /nR untouched.
     // Gated on _cloudSynced so a not-yet-synced (seeded) device can't clobber cloud.
-    fbDB.ref('octoCRM_v4').update(_nonReportPayload()).catch(()=>{});
+    // Stock first: update() below makes the cloud listener replace DB at once,
+    // which would throw away stock rows not yet handed to Firebase.
     _syncStockAtomic();   // partsStock: only this device's changes, merged by id
+    fbDB.ref('octoCRM_v4').update(_nonReportPayload()).catch(()=>{});
   }
 }
 
@@ -976,8 +978,10 @@ async function _deleteReportAtomic(id){
 function _saveSideEffects(){
   _saveLocal();
   if(USE_FB&&fbDB&&_cloudSynced){
-    fbDB.ref('octoCRM_v4').update(_nonReportPayload()).catch(()=>{});
+    // Stock first: update() below makes the cloud listener replace DB at once,
+    // which would throw away stock rows not yet handed to Firebase.
     _syncStockAtomic();   // partsStock: only this device's changes, merged by id
+    fbDB.ref('octoCRM_v4').update(_nonReportPayload()).catch(()=>{});
   }
 }
 
@@ -5858,7 +5862,12 @@ function _syncStockAtomic(){
       if(k>=0)arr[k]=out;else arr.push(out);
     });
     return arr;
-  }).catch(e=>console.warn('stock sync failed',e));
+  }).then(r=>{if(r&&!r.committed)throw new Error('not committed');})
+    .catch(e=>{console.warn('stock sync failed',e);
+      // Let the next save try again, and tell the user the cloud didn't get it.
+      ups.forEach(s=>{if(bases[s.id])_stockBase[s.id]=JSON.stringify(bases[s.id]);else delete _stockBase[s.id];});
+      try{toast('⚠ Stock changes were not saved to the cloud. Check the connection and save again.','error');}catch(_){}
+    });
 }
 function _invHist(it,d,n){
   if(!Array.isArray(it.history))it.history=[];
